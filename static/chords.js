@@ -127,22 +127,32 @@ const Chords = (() => {
     return n > 0;
   }
 
-  function transposeToken(tok, by, preferFlat) {
+  // Vereinfachen wie bei Ultimate Guitar: Erweiterungen weg, Bass-Ton weg, dim/sus/aug -> Dur bzw. Moll.
+  // Dominant-7 bleibt (auf der Ukulele leicht), außer bei Stufe 2.
+  function simplifyQuality(q, level) {
+    const minor = /^(m|min|-)(?!aj)/.test(q) || /^dim|^m7b5/.test(q);
+    if (minor) return "m";
+    if (/^(7|9|11|13)$/.test(q) && level < 2) return "7";
+    return "";
+  }
+
+  function transposeToken(tok, by, preferFlat, simp) {
     const c = parse(tok);
     if (!c) return tok;
     const names = preferFlat ? NAMES_FLAT : NAMES;
     const base = tok.match(CHORD_RE);
     const r = names[(c.root + by + 120) % 12];
+    if (simp) return r + simplifyQuality(base[3], simp);
     const b = c.bass == null ? "" : "/" + names[(c.bass + by + 120) % 12];
     return r + base[3] + b;
   }
 
-  function transposeLine(line, by, preferFlat) {
+  function transposeLine(line, by, preferFlat, simp) {
     let out = "";
     const re = /\S+/g;
     let m;
     while ((m = re.exec(line))) {
-      const tok = parse(m[0]) ? transposeToken(m[0], by, preferFlat) : m[0];
+      const tok = parse(m[0]) ? transposeToken(m[0], by, preferFlat, simp) : m[0];
       if (out.length < m.index) out += " ".repeat(m.index - out.length);
       else if (out.length && !out.endsWith(" ")) out += " ";
       out += tok;
@@ -151,12 +161,12 @@ const Chords = (() => {
   }
 
   // text -> { lines:[{text, chord}], chords:[einzigartig, in Reihenfolge] }
-  function analyze(text, by = 0) {
+  function analyze(text, by = 0, simp = 0) {
     const flat = /\b[A-G]b/.test(text.split("\n").filter(isChordLine).join(" ")) || [3, 5, 8, 10].includes(((by % 12) + 12) % 12);
     const seen = new Set(), chords = [];
     const lines = text.split("\n").map((l) => {
       if (!isChordLine(l)) return { text: l, chord: false };
-      const t = by ? transposeLine(l, by, flat) : l;
+      const t = by || simp ? transposeLine(l, by, flat, simp) : l;
       for (const tok of t.trim().split(/\s+/)) if (parse(tok) && !seen.has(tok)) { seen.add(tok); chords.push(tok); }
       return { text: t, chord: true };
     });

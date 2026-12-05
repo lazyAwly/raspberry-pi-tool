@@ -59,7 +59,8 @@ def write_song(title, artist, text, sid=None):
 
 
 # ---------- Zustand: Favoriten, Setlist, Einstellungen pro Song ----------
-SETTING_DEFAULTS = {"instrument": "uke", "idle_minutes": 5, "night_from": "", "night_to": "", "pedal": "page", "count_in": 0}
+YT_RE = re.compile(r"^https://(www\.|m\.|music\.)?(youtube\.com|youtu\.be|youtube-nocookie\.com)/[\w\-./?=&%]{3,180}$")
+SETTING_DEFAULTS = {"video_url": "", "instrument": "uke", "idle_minutes": 5, "night_from": "", "night_to": "", "pedal": "page", "count_in": 0}
 
 
 def _settings(raw):
@@ -72,6 +73,8 @@ def _settings(raw):
     for k in ("night_from", "night_to"):
         if isinstance(raw.get(k), str) and re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", raw[k]):
             out[k] = raw[k]
+    if isinstance(raw.get("video_url"), str) and YT_RE.fullmatch(raw["video_url"].strip()):
+        out["video_url"] = raw["video_url"].strip()
     if raw.get("pedal") in ("page", "chord", "off"):
         out["pedal"] = raw["pedal"]
     if isinstance(raw.get("count_in"), int) and not isinstance(raw["count_in"], bool):
@@ -98,6 +101,8 @@ def clean_state(d):
                 p["transpose"] = max(-11, min(11, v["transpose"]))
             if isint(v.get("speed")):
                 p["speed"] = max(5, min(300, v["speed"]))
+            if isint(v.get("simple")):
+                p["simple"] = max(0, min(2, v["simple"]))
             if isint(v.get("capo")):
                 p["capo"] = max(0, min(9, v["capo"]))
             if isint(v.get("last")):

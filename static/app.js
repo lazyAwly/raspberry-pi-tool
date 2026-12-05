@@ -2,9 +2,10 @@ const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 
 let songs = [], current = null, tab = "all", selIdx = 0, editingId = null;
-let S = { favorites: [], setlist: [], prefs: {}, settings: { instrument: "uke", idle_minutes: 5, night_from: "", night_to: "", pedal: "page", count_in: 0 } };
+let S = { favorites: [], setlist: [], prefs: {}, settings: { video_url: "", instrument: "uke", idle_minutes: 5, night_from: "", night_to: "", pedal: "page", count_in: 0 } };
 let paged = localStorage.paged === "1", page = 0, big = false, bigSeq = [], bigIdx = 0;
 const idleMs = () => (Number(params.get("idle")) || S.settings.idle_minutes || 5) * 60 * 1000; // ?idle=Minuten überschreibt
+const simp = () => pref(current.id).simple || 0;
 const eff = () => current.transpose - (pref(current.id).capo || 0); // gespielte Akkorde = Tonart minus Kapo
 let size = Number(localStorage.size) || 28, showChords = localStorage.showChords !== "0";
 let scrolling = false, countdown = null, scrollTimer = null, lastInput = Date.now(), fireStartedAt = 0;
@@ -86,6 +87,11 @@ function renderList() {
     li.querySelector(".a").textContent = s.artist;
     li.onclick = () => openSong(s.id);
     if (isFav(s.id)) li.insertAdjacentHTML("beforeend", '<span class="star">★</span>');
+    if (tab !== "set") {
+      const d = Object.assign(document.createElement("button"), { textContent: "🗑", className: "mini", title: "Aus der Bibliothek löschen" });
+      d.onclick = (e) => { e.stopPropagation(); deleteSong(s.id, s.title); };
+      li.append(d);
+    }
     if (tab === "set") {
       for (const [label, fn] of [["↑", () => move(s.id, -1)], ["↓", () => move(s.id, 1)], ["✕", () => { toggle(S.setlist, s.id); renderList(); }]]) {
         const b = Object.assign(document.createElement("button"), { textContent: label, className: "mini" });
@@ -120,7 +126,7 @@ async function openSong(id) {
 }
 
 function renderSong() {
-  const { lines, chords } = Chords.analyze(current.text, eff());
+  const { lines, chords } = Chords.analyze(current.text, eff(), simp());
   const html = (l) => (l.chord ? l.text.split(/(\s+)/).map((t) => (Chords.parse(t) ? `<span class="c">${t}</span>` : esc(t))).join("") : esc(l.text));
   $("viewer").classList.toggle("paged", paged);
   if (paged) {
@@ -143,6 +149,8 @@ function renderSong() {
   $("tkey").textContent = (current.transpose > 0 ? "+" : "") + current.transpose;
   $("capo").textContent = pref(current.id).capo || 0;
   $("pagebtn").classList.toggle("on", paged);
+  $("simple").classList.toggle("on", simp() > 0);
+  $("simple").textContent = ["🪶 Einfach", "🪶 Einfach ✓", "🪶 Noch einfacher ✓"][simp()];
   const nb = $("notebar"), note = pref(current.id).notes || "";
   nb.hidden = !note; nb.textContent = "📝 " + note;
   $("fav").textContent = isFav(current.id) ? "★" : "☆";
@@ -202,7 +210,7 @@ function turnPage(d) { // Seite bzw. Bildschirmhöhe blättern (Fußschalter)
 function openBig() {
   if (!current) return;
   stopScroll();
-  const { lines } = Chords.analyze(current.text, eff());
+  const { lines } = Chords.analyze(current.text, eff(), simp());
   bigSeq = [];
   lines.forEach((l, i) => {
     if (!l.chord) return;
@@ -245,12 +253,12 @@ function setCapo(c) {
 function suggestEasy() {
   let best = 0, bestCost = Infinity;
   for (let c = 0; c <= 5; c++) {
-    const k = cost(Chords.analyze(current.text, current.transpose - c).chords);
+    const k = cost(Chords.analyze(current.text, current.transpose - c, simp()).chords);
     if (k < bestCost) { bestCost = k; best = c; }
   }
   const have = pref(current.id).capo || 0;
   if (best === have) return alert(have ? `Kapo ${have} ist schon die einfachste Variante.` : "Ohne Kapo ist es schon die einfachste Variante.");
-  const names = Chords.analyze(current.text, current.transpose - best).chords.join(" ");
+  const names = Chords.analyze(current.text, current.transpose - best, simp()).chords.join(" ");
   if (confirm(`Mit Kapo ${best} im ${best}. Bund klingt der Song gleich, und die Griffe werden einfacher:\n${names}\n\nÜbernehmen?`)) setCapo(best);
 }
 
@@ -316,8 +324,8 @@ function isNight() {
 }
 setInterval(() => {
   const n = isNight();
-  if (!Fireplace.active) { if (Date.now() - lastInput > idleLimit()) Fireplace.start(n); }
-  else if (Fireplace.dark !== n) { Fireplace.stop(); Fireplace.start(n); }
+  if (!Fireplace.active) { if (Date.now() - lastInput > idleLimit()) Fireplace.start(n, S.settings.video_url); }
+  else if (Fireplace.dark !== n) { Fireplace.stop(); Fireplace.start(n, S.settings.video_url); }
 }, 5000);
 const wake = (e) => {
   if (Fireplace.active) {
@@ -328,7 +336,7 @@ const wake = (e) => {
   lastInput = Date.now();
 };
 for (const ev of ["mousedown", "mousemove", "keydown", "touchstart", "wheel"]) addEventListener(ev, wake, true);
-const startFire = () => { fireStartedAt = Date.now(); Fireplace.start(isNight()); };
+const startFire = () => { fireStartedAt = Date.now(); Fireplace.start(isNight(), S.settings.video_url); };
 
 // ---------- Dialog: neuer/bearbeiteter Song ----------
 function openDialog(song) {
@@ -380,14 +388,16 @@ $("form").onsubmit = async (e) => {
     openSong(r.id);
   } catch (err) { alert("Fehler: " + err.message); }
 };
-$("f-del").onclick = async () => {
-  if (!confirm(`„${current.title}“ wirklich löschen?`)) return;
-  await api("/api/songs/" + editingId, { method: "DELETE" });
-  S.favorites = S.favorites.filter((i) => i !== editingId); S.setlist = S.setlist.filter((i) => i !== editingId);
+async function deleteSong(id, title) {
+  if (!confirm(`„${title}“ wirklich aus der Bibliothek löschen?`)) return false;
+  await api("/api/songs/" + id, { method: "DELETE" });
+  S.favorites = S.favorites.filter((i) => i !== id); S.setlist = S.setlist.filter((i) => i !== id); delete S.prefs[id];
   saveState();
-  $("dlg").close();
-  await loadAll(); setView(false);
-};
+  if ($("dlg").open) $("dlg").close();
+  await loadAll(); if (current) setView(false);
+  return true;
+}
+$("f-del").onclick = () => deleteSong(editingId, current.title);
 
 // ---------- Websuche ----------
 async function webSearch(q) {
@@ -444,7 +454,7 @@ $("f-ai").onclick = async () => {
 const fillSettings = () => {
   const c = S.settings;
   $("s-inst").value = c.instrument; $("s-idle").value = c.idle_minutes; $("s-nfrom").value = c.night_from; $("s-nto").value = c.night_to;
-  $("s-pedal").value = c.pedal; $("s-count").value = c.count_in;
+  $("s-pedal").value = c.pedal; $("s-yt").value = c.video_url; $("s-count").value = c.count_in;
 };
 $("btn-settings").onclick = async () => {
   $("s-key").value = ""; fillSettings();
@@ -461,7 +471,10 @@ $("setform").onsubmit = async (e) => {
   if (e.submitter?.value !== "ok") return;
   const c = S.settings;
   c.instrument = $("s-inst").value; c.idle_minutes = Math.max(1, Math.min(120, Number($("s-idle").value) || 5));
-  c.night_from = $("s-nfrom").value; c.night_to = $("s-nto").value; c.pedal = $("s-pedal").value; c.count_in = Number($("s-count").value) || 0;
+  c.night_from = $("s-nfrom").value; c.night_to = $("s-nto").value; c.pedal = $("s-pedal").value;
+  const yt = $("s-yt").value.trim();
+  if (yt && !Fireplace.embedUrl(yt)) { alert("Der YouTube-Link wird nicht erkannt."); e.preventDefault(); return; }
+  c.video_url = yt; c.count_in = Number($("s-count").value) || 0;
   applyInstrument(c.instrument); saveState(); if (current) renderSong();
   if ($("s-key").value.trim()) await post("/api/config", { anthropic_key: $("s-key").value.trim() });
 };
@@ -551,6 +564,8 @@ $("tup").onclick = () => transpose(1);
 $("capodn").onclick = () => setCapo((pref(current.id).capo || 0) - 1);
 $("capoup").onclick = () => setCapo((pref(current.id).capo || 0) + 1);
 $("easy").onclick = suggestEasy;
+$("simple").onclick = () => { const p = pref(current.id); p.simple = ((p.simple || 0) + 1) % 3; if (!p.simple) delete p.simple; saveState(); renderSong(); if (big) openBig(); };
+$("delsong").onclick = () => deleteSong(current.id, current.title);
 $("bigbtn").onclick = openBig;
 $("pagebtn").onclick = () => setPaged(!paged);
 addEventListener("resize", () => { if (paged && current) layoutPaged(); });

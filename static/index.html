@@ -51,7 +51,9 @@
   <div class="grp">
     <button id="fav" title="Favorit">☆</button>
     <button id="setl" title="Zur Setlist hinzufügen">＋ Setlist</button>
+    <button id="delsong" class="danger" title="Song aus der Bibliothek löschen">🗑</button>
     <button id="notebtn" title="Notiz zum Song">📝</button>
+    <button id="simple" title="Schwere Akkorde vereinfachen (Aus / Einfach / Noch einfacher)">🪶 Einfach</button>
     <button id="edit">✎</button>
   </div>
 </nav>
@@ -115,6 +117,8 @@
       <input id="s-idle" type="number" min="1" max="120">
       <label>Nachts nur schwarz von … bis</label>
       <span class="two"><input id="s-nfrom" type="time"><input id="s-nto" type="time"></span>
+      <label>Kamin-Video: YouTube-Link (leer = eigene Videodatei)</label>
+      <input id="s-yt" type="url" placeholder="https://www.youtube.com/watch?v=…" autocomplete="off">
       <label>Fußschalter / Bluetooth-Pedal</label>
       <select id="s-pedal"><option value="page">Blättern (Seite/Bildschirm)</option><option value="chord">Nächster Akkord (große Ansicht)</option><option value="off">Aus</option></select>
       <label>Einzählen vor Auto-Scroll</label>
@@ -174,6 +178,7 @@
 
 <div id="fireplace" hidden>
   <video id="fire-video" loop playsinline></video>
+  <iframe id="fire-yt" hidden allow="autoplay; encrypted-media" referrerpolicy="strict-origin-when-cross-origin"></iframe>
   <p id="fire-hint" hidden>Kein Feuer-Video gefunden.<br>Lege eine .mp4 in <code>static/media/</code> (siehe README).</p>
 </div>
 

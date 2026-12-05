@@ -65,6 +65,7 @@ dialog input:not([type=file]), dialog textarea { padding:.7rem; font-size:1.05re
 #metro-dots i.on { background:var(--accent); }
 .mrow { display:flex; gap:.4rem; margin-top:.4rem; } .mrow button { flex:1; padding:.6rem .2rem; }
 #fireplace { position:fixed; inset:0; z-index:100; background:#000; cursor:none; display:flex; align-items:center; justify-content:center; }
+#fireplace iframe { position:absolute; inset:0; width:100%; height:100%; border:0; pointer-events:none; }
 #fireplace video { width:100%; height:100%; object-fit:cover; }
 #fire-hint { position:absolute; color:var(--muted); font-size:1.4rem; text-align:center; line-height:1.6; }
 #list li.web { border:1px dashed #6a5339; background:transparent; color:var(--accent); }
