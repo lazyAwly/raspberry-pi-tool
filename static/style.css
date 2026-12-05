@@ -330,3 +330,12 @@ body.bw #tab { line-height:1.75; }
 .bwt { min-width:3.6rem; height:3.6rem; border-radius:1rem; border:4px solid transparent; font:800 1.4rem system-ui; cursor:pointer; box-shadow:0 2px 6px rgba(0,0,0,.4); }
 .bwt.on { border-color:#fff; transform:scale(1.12); box-shadow:0 0 0 3px rgba(255,255,255,.35); }
 #bwquick.on { background:var(--accent); }
+
+/* kompaktere Boomwhacker-Leiste */
+#bwbar { padding:.25rem 1rem; gap:.35rem; flex-wrap:nowrap; overflow-x:auto; }
+#bwbar small { white-space:nowrap; }
+.bwt { min-width:2.5rem; height:2.3rem; border-radius:.7rem; border-width:3px; font-size:1.05rem; padding:0 .4rem; flex:none; }
+.bwt.on { transform:scale(1.08); }
+.bwt.blk { box-shadow:inset 0 0 0 2px #777; }
+body.bw #tab { line-height:1.55; }
+body.focus #bwbar { display:none; }

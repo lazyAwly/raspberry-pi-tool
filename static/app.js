@@ -558,7 +558,7 @@ function bwTones(tok) {
 const bwDots = (tok) => bwTones(tok).map((t) => `<b style="background:${bwColor(t.pc)}" title="${t.name}"></b>`).join("");
 function bwDiagram(tok) {
   const svg = Chords.diagram(tok);
-  if (!S.settings.boomwhackers) return svg;
+  return svg; // Farben stehen in der Leiste und im Text, keine Extra-Punkte unter den Griffbildern
   const m = /viewBox="0 0 ([\d.]+) ([\d.]+)" width="([\d.]+)" height="([\d.]+)"/.exec(svg);
   if (!m || !bwTones(tok).length) return svg;
   const [, w, h, pw, ph] = m.map(Number), ts = bwTones(tok), x0 = (w - ts.length * 7) / 2 + 3.5, k = ph / h;
@@ -575,17 +575,17 @@ function drawBwBar(chords) {
   if (bar.hidden) return;
   const need = new Set(chords.flatMap((c) => Chords.tones(c).map((t) => t.pc)));
   const order = [0, 2, 4, 5, 7, 9, 11, 1, 3, 6, 8, 10].filter((pc) => need.has(pc)), mine = bwMine() || [];
-  bar.innerHTML = `<small>Boomwhacker für diesen Song – tippe an, welche ihr dabei habt:</small>`;
+  bar.title = "Tippe an, welche Boomwhacker ihr dabei habt. Ohne Auswahl werden alle Farben des Songs angezeigt."; bar.innerHTML = `<small>🎨 Dabei:</small>`;
   for (const pc of order) {
     const b = Object.assign(document.createElement("button"), { type: "button", textContent: BWN[pc], className: "bwt" + (mine.includes(pc) ? " on" : "") });
-    b.style.background = bwColor(pc); b.style.color = bwText(pc); b.title = mine.includes(pc) ? "Ist dabei (nochmal tippen = abwählen)" : "Tippen: dieser Boomwhacker ist dabei";
+    b.style.background = bwColor(pc); b.style.color = bwText(pc); if (!BW[pc]) b.classList.add("blk"); b.title = mine.includes(pc) ? "Ist dabei (nochmal tippen = abwählen)" : "Tippen: dieser Boomwhacker ist dabei";
     b.onclick = () => {
       const m = mine.includes(pc) ? mine.filter((x) => x !== pc) : [...mine, pc];
       S.settings.bw_note = m.length ? m.join(",") : "all"; saveState(); renderSong(); if (big) openBig();
     };
     bar.append(b);
   }
-  bar.insertAdjacentHTML("beforeend", `<small class="bwhelp">${mine.length ? "Es werden nur die ausgewählten Farben angezeigt. Nochmal tippen = abwählen." : "Es werden alle Farben des Songs angezeigt."}</small>`);
+  if (mine.length) bar.insertAdjacentHTML("beforeend", `<small class="bwhelp">nur diese werden angezeigt</small>`);
 }
 
 // Einstellungen: eigene Boomwhacker-Farben als Auswahl-Kacheln (höchstens 3)
