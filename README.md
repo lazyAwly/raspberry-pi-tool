@@ -48,6 +48,20 @@ Das Image bauen: unter **Actions → „SD-Karten-Image bauen" → Run workflow*
 
 **Feuer-Video gleich mitinstallieren:** In `tools/boot-config.html` einen direkten Link zur Videodatei eintragen (der Pi lädt sie beim ersten Start mit Internet), oder eine `.mp4`/`.webm`-Datei (bis ca. 400 MB) zusätzlich auf das Laufwerk **bootfs** legen. Der Pi verschiebt sie beim Start nach `static/media`. Später geht auch `scp video.mp4 <benutzer>@<hostname>.local:/opt/ukulele/static/media/`.
 
+## Updates (ohne neues Image)
+
+Auf dem Pi per SSH (`ssh <benutzer>@<hostname>.local`):
+
+    sudo /opt/ukulele/deploy/update.sh
+
+Das holt den neuesten Stand aus diesem Repo, ersetzt den Programmcode und startet den Dienst neu. **Songs, Favoriten, Einstellungen, KI-Schlüssel und Videos bleiben unberührt**, neue mitgelieferte Songs werden ergänzt. Danach die Seite neu laden (F5) oder den Pi neu starten.
+
+Weil das Repo privat ist, braucht der Pi dafür einmalig ein GitHub-Token mit nur Lesezugriff:
+1. GitHub → Settings → Developer settings → Fine-grained personal access tokens → neues Token, Repository `raspberry-pi-tool`, Berechtigung *Contents: Read-only*.
+2. Auf dem Pi: `echo "github_pat_…" | sudo tee /etc/ukulele-update-token >/dev/null && sudo chmod 600 /etc/ukulele-update-token`
+
+Ein neues Image brauchst du nur, wenn sich am System selbst etwas ändert (z. B. neue Systemdienste), nicht für App-Änderungen.
+
 ## Starten ohne Image
 
 Zum Testen: `python3 server.py` und `http://localhost:8080` öffnen.

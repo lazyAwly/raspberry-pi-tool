@@ -1,0 +1,51 @@
+#!/bin/sh
+# Aktualisiert die App auf dem Pi auf den neuesten Stand von GitHub. Songs, Favoriten, Einstellungen und Videos bleiben erhalten.
+# Nutzung auf dem Pi:  sudo /opt/ukulele/deploy/update.sh
+# Privates Repo: einmalig ein GitHub-Token (nur Lesezugriff auf Inhalte) speichern:
+#   echo "github_pat_..." | sudo tee /etc/ukulele-update-token >/dev/null && sudo chmod 600 /etc/ukulele-update-token
+set -eu
+[ "$(id -u)" = 0 ] || { echo "Bitte mit sudo ausführen"; exit 1; }
+REPO="${REPO:-lazyAwly/raspberry-pi-tool}"
+BRANCH="${BRANCH:-main}"
+APP="${APP:-/opt/ukulele}"
+TOKEN_FILE="${TOKEN_FILE:-/etc/ukulele-update-token}"
+URL="${SRC_URL:-https://api.github.com/repos/$REPO/tarball/$BRANCH}"
+TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
+
+echo "Lade den neuesten Stand …"
+if [ -r "$TOKEN_FILE" ]; then
+  curl -fsSL -H "Authorization: Bearer $(tr -d '\r\n ' < "$TOKEN_FILE")" -H "Accept: application/vnd.github+json" -o "$TMP/src.tgz" "$URL" \
+    || { echo "Download fehlgeschlagen (Token ungültig oder abgelaufen?)"; exit 1; }
+else
+  curl -fsSL -H "Accept: application/vnd.github+json" -o "$TMP/src.tgz" "$URL" \
+    || { echo "Download fehlgeschlagen. Ist das Repo privat? Dann ein Token speichern (siehe Kopf dieser Datei)."; exit 1; }
+fi
+mkdir "$TMP/src"
+tar -xzf "$TMP/src.tgz" -C "$TMP/src" --strip-components=1
+python3 -m py_compile "$TMP/src/server.py" "$TMP/src/chordpro.py" || { echo "Neuer Stand ist fehlerhaft, abgebrochen."; exit 1; }
+rm -rf "$TMP/src/__pycache__"
+
+# Programmdateien ersetzen, Nutzerdaten (Songs, Einstellungen, Videos) nicht anfassen
+tar -C "$TMP/src" --exclude=./songs --exclude=./data --exclude=./static/media --exclude=./.github --exclude=./dist -cf - . | tar -C "$APP" -xf -
+# neue mitgelieferte Songs ergänzen, vorhandene (auch bearbeitete) nicht überschreiben
+for f in "$TMP"/src/songs/*.txt; do
+  [ -e "$f" ] || continue
+  [ -e "$APP/songs/$(basename "$f")" ] || { cp "$f" "$APP/songs/"; chown 65534:65534 "$APP/songs/$(basename "$f")"; }
+done
+chown -R 0:0 "$APP/deploy" "$APP/static" "$APP/tools" 2>/dev/null || true
+chmod +x "$APP/server.py" "$APP"/deploy/*.sh "$APP"/deploy/image/*.sh 2>/dev/null || true
+# Dienste aktualisieren, falls sich die Unit-Dateien geändert haben
+if [ -d /etc/systemd/system ] && [ -d "$APP/deploy/image" ]; then
+  for u in ukulele-tabs ukulele-firstboot ukulele-media; do
+    [ -f "$APP/deploy/image/$u.service" ] && install -m 644 "$APP/deploy/image/$u.service" /etc/systemd/system/
+  done
+  command -v systemctl >/dev/null 2>&1 && systemctl daemon-reload || true
+fi
+V=$(tar -tzf "$TMP/src.tgz" 2>/dev/null | head -1 | sed 's|/.*||')
+echo "$V" > "$APP/VERSION"
+if command -v systemctl >/dev/null 2>&1 && systemctl is-enabled ukulele-tabs >/dev/null 2>&1; then
+  systemctl restart ukulele-tabs
+  echo "Dienst neu gestartet."
+fi
+echo "Fertig: $V"
+echo "Im Browser die Seite neu laden (F5) bzw. den Pi mit 'sudo reboot' neu starten, damit die Oberfläche das Update zeigt."
