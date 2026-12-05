@@ -1,0 +1,11 @@
+[Unit]
+Description=Ukulele: Feuer-Video von der Boot-Partition übernehmen
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/ukulele/deploy/image/media-import.sh
+
+[Install]
+WantedBy=multi-user.target

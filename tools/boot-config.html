@@ -15,7 +15,7 @@
 </head>
 <body>
 <h1>Pi-Einrichtung für die SD-Karte</h1>
-<p>Erzeugt vier kleine Dateien, die du nach dem Beschreiben der SD-Karte auf deren Laufwerk <b>bootfs</b> legst. Dann richtet sich der Pi beim ersten Start selbst ein (Benutzer, WLAN, SSH), ganz ohne Tastatur. Alles läuft nur in diesem Browserfenster, es wird nichts hochgeladen.</p>
+<p>Erzeugt kleine Dateien, die du nach dem Beschreiben der SD-Karte auf deren Laufwerk <b>bootfs</b> legst. Dann richtet sich der Pi beim ersten Start selbst ein (Benutzer, WLAN, SSH), ganz ohne Tastatur. Alles läuft nur in diesem Browserfenster, es wird nichts hochgeladen.</p>
 
 <label>Benutzername</label><input id="user" value="ukulele" autocapitalize="off">
 <div class="hint">Nur Kleinbuchstaben, Ziffern und Bindestriche, mit einem Buchstaben am Anfang.</div>
@@ -25,14 +25,16 @@
 <label>WLAN-Passwort</label><input id="wpass" type="password" autocomplete="off">
 <label>WLAN-Land</label><input id="cc" value="DE" maxlength="2">
 <label>Zeitzone</label><input id="tz" value="Europe/Berlin">
+<label>Feuer-Video: Link zur Datei (optional)</label><input id="vurl" type="url" placeholder="https://… (direkter Link zu einer .mp4-Datei)" autocapitalize="off">
+<div class="hint">Der Pi lädt das Video beim ersten Start mit Internet selbst herunter. Der Link muss direkt auf die Videodatei zeigen (YouTube-Links gehen nicht). Alternativ legst du eine .mp4/.webm-Datei (bis ca. 400 MB) einfach zusätzlich auf <b>bootfs</b>, der Pi verschiebt sie beim ersten Start an die richtige Stelle.</div>
 <button id="go">Dateien erzeugen</button>
 <p id="msg" class="hint"></p>
 <div id="out" hidden>
   <div class="box"><b>So geht es weiter:</b>
     <ol>
-      <li>Alle vier Dateien speichern (Knöpfe unten).</li>
+      <li>Alle Dateien speichern (Knöpfe unten).</li>
       <li>SD-Karte mit dem Raspberry Pi Imager beschreiben. Danach die Karte <b>neu einstecken</b> (der Imager wirft sie sonst aus), bis das Laufwerk <b>bootfs</b> erscheint.</li>
-      <li>Die Dateien dort hineinlegen. Die vorhandenen <code>user-data</code> und <code>network-config</code> dabei <b>ersetzen</b>.</li>
+      <li>Die Dateien dort hineinlegen (und ein Feuer-Video als .mp4, falls du es nicht per Link laden lässt). Die vorhandenen <code>user-data</code> und <code>network-config</code> dabei <b>ersetzen</b>.</li>
       <li>Karte auswerfen, in den Pi stecken, einschalten.</li>
     </ol>
   </div>
@@ -93,6 +95,11 @@ if (typeof document !== "undefined") document.getElementById("go").onclick = asy
   files["network-config"] = ssid
     ? `network:\n  version: 2\n  wifis:\n    wlan0:\n      dhcp4: true\n      optional: true\n      regulatory-domain: ${(v("cc") || "DE").toUpperCase()}\n      access-points:\n        ${q(ssid)}:\n          password: ${q(document.getElementById("wpass").value)}\n  ethernets:\n    eth0:\n      dhcp4: true\n      optional: true\n`
     : `network:\n  version: 2\n  ethernets:\n    eth0:\n      dhcp4: true\n      optional: true\n`;
+  const vurl = v("vurl");
+  if (vurl) {
+    if (!/^https?:\/\//.test(vurl)) return (msg.textContent = "Der Video-Link muss mit http:// oder https:// beginnen.");
+    files["video-url.txt"] = vurl + "\n";
+  }
   const box = document.getElementById("files"); box.innerHTML = "";
   for (const [name, text] of Object.entries(files)) {
     const a = Object.assign(document.createElement("a"), { textContent: "⬇ " + name, download: name, href: URL.createObjectURL(new Blob([text], { type: "application/octet-stream" })) });

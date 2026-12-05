@@ -46,7 +46,7 @@ Lege Videos (`.mp4`/`.webm`, am besten 1080p H.264) in `static/media/`; bei mehr
 
 Das Image bauen: unter **Actions → „SD-Karten-Image bauen" → Run workflow**. Das Ergebnis erscheint unter Releases. Lokal: `sudo tools/build-image.sh`.
 
-Das Feuer-Video kommt auf den Pi per `scp video.mp4 <benutzer>@<hostname>.local:/opt/ukulele/static/media/`.
+**Feuer-Video gleich mitinstallieren:** In `tools/boot-config.html` einen direkten Link zur Videodatei eintragen (der Pi lädt sie beim ersten Start mit Internet), oder eine `.mp4`/`.webm`-Datei (bis ca. 400 MB) zusätzlich auf das Laufwerk **bootfs** legen. Der Pi verschiebt sie beim Start nach `static/media`. Später geht auch `scp video.mp4 <benutzer>@<hostname>.local:/opt/ukulele/static/media/`.
 
 ## Starten ohne Image
 
