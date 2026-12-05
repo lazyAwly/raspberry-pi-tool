@@ -38,7 +38,10 @@
   </form>
 </dialog>
 
-<canvas id="fireplace" hidden></canvas>
+<div id="fireplace" hidden>
+  <video id="fire-video" loop playsinline></video>
+  <p id="fire-hint" hidden>Kein Feuer-Video gefunden.<br>Lege eine .mp4 in <code>static/media/</code> (siehe README).</p>
+</div>
 <script src="fire.js"></script>
 <script src="app.js"></script>
 </body>

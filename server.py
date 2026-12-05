@@ -61,6 +61,10 @@ class Handler(SimpleHTTPRequestHandler):
                 s.pop("text")
             songs.sort(key=lambda s: s["title"].lower())
             return self._json(songs)
+        if path == "/api/media":
+            exts = {".mp4", ".webm", ".m4v", ".mov"}
+            d = STATIC / "media"
+            return self._json(sorted(f.name for f in d.iterdir() if f.suffix.lower() in exts) if d.is_dir() else [])
         if path.startswith("/api/songs/"):
             p = self._song_path(path[len("/api/songs/"):])
             if p and p.exists():

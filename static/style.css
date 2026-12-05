@@ -23,4 +23,6 @@ dialog::backdrop { background:#000a; }
 dialog form { display:flex; flex-direction:column; gap:.6rem; }
 dialog input, dialog textarea { padding:.7rem; font-size:1.05rem; background:var(--bg); color:var(--fg); border:1px solid #4d3b2b; border-radius:.4rem; font-family:ui-monospace,monospace; }
 .row { display:flex; justify-content:flex-end; gap:.5rem; }
-#fireplace { position:fixed; inset:0; width:100vw; height:100vh; z-index:100; background:#000; cursor:none; }
+#fireplace { position:fixed; inset:0; z-index:100; background:#000; cursor:none; display:flex; align-items:center; justify-content:center; }
+#fireplace video { width:100%; height:100%; object-fit:cover; }
+#fire-hint { position:absolute; color:var(--muted); font-size:1.4rem; text-align:center; line-height:1.6; }
