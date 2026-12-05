@@ -4,7 +4,7 @@ const Fireplace = (() => {
   const box = document.getElementById("fireplace");
   const video = document.getElementById("fire-video");
   const hint = document.getElementById("fire-hint");
-  let files = null;
+  let files = null, dark = false;
 
   async function pick() {
     if (!files || !files.length) { // leere Liste nicht merken: neu hinzugefügte Videos werden sofort gefunden
@@ -15,9 +15,12 @@ const Fireplace = (() => {
 
   return {
     get active() { return !box.hidden; },
-    async start() {
+    get dark() { return dark; },
+    async start(black) {
       if (this.active) return;
+      dark = !!black;
       box.hidden = false;
+      if (dark) { hint.hidden = true; return; } // Nachtmodus: nur schwarzer Bildschirm
       const f = await pick();
       if (!f) { hint.hidden = false; return; }
       hint.hidden = true;

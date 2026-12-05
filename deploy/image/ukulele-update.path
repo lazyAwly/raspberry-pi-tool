@@ -1,0 +1,8 @@
+[Unit]
+Description=Update-Knopf der Ukulele-App
+
+[Path]
+PathExists=/opt/ukulele/data/update-request
+
+[Install]
+WantedBy=multi-user.target

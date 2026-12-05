@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Ukulele-Tabs, Kaminfeuer-Video und mehr für den Raspberry Pi. Nur Python-Standardbibliothek."""
 import html
+import io
+import time
+import zipfile
 import ipaddress
 import json
 import os
@@ -56,29 +59,54 @@ def write_song(title, artist, text, sid=None):
 
 
 # ---------- Zustand: Favoriten, Setlist, Einstellungen pro Song ----------
+SETTING_DEFAULTS = {"instrument": "uke", "idle_minutes": 5, "night_from": "", "night_to": "", "pedal": "page", "count_in": 0}
+
+
+def _settings(raw):
+    raw = raw if isinstance(raw, dict) else {}
+    out = dict(SETTING_DEFAULTS)
+    if raw.get("instrument") in ("uke", "bari", "guitar"):
+        out["instrument"] = raw["instrument"]
+    if isinstance(raw.get("idle_minutes"), int) and not isinstance(raw["idle_minutes"], bool):
+        out["idle_minutes"] = max(1, min(120, raw["idle_minutes"]))
+    for k in ("night_from", "night_to"):
+        if isinstance(raw.get(k), str) and re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", raw[k]):
+            out[k] = raw[k]
+    if raw.get("pedal") in ("page", "chord", "off"):
+        out["pedal"] = raw["pedal"]
+    if isinstance(raw.get("count_in"), int) and not isinstance(raw["count_in"], bool):
+        out["count_in"] = max(0, min(8, raw["count_in"]))
+    return out
+
+
 def load_state():
     try:
         s = json.loads(STATE_FILE.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         s = {}
-    return {"favorites": s.get("favorites", []), "setlist": s.get("setlist", []), "prefs": s.get("prefs", {}),
-            "settings": {"instrument": (s.get("settings") or {}).get("instrument", "uke")}}
+    return clean_state(s if isinstance(s, dict) else {})
 
 
 def clean_state(d):
     ids = lambda v: [x for x in v if isinstance(x, str) and SLUG.fullmatch(x)][:500] if isinstance(v, list) else []
+    isint = lambda v: isinstance(v, int) and not isinstance(v, bool)
     prefs = {}
     for k, v in (d.get("prefs") or {}).items():
         if isinstance(k, str) and SLUG.fullmatch(k) and isinstance(v, dict):
             p = {}
-            if isinstance(v.get("transpose"), int):
+            if isint(v.get("transpose")):
                 p["transpose"] = max(-11, min(11, v["transpose"]))
-            if isinstance(v.get("speed"), int):
+            if isint(v.get("speed")):
                 p["speed"] = max(5, min(300, v["speed"]))
+            if isint(v.get("capo")):
+                p["capo"] = max(0, min(9, v["capo"]))
+            if isint(v.get("last")):
+                p["last"] = max(0, v["last"])
+            if isinstance(v.get("notes"), str) and v["notes"].strip():
+                p["notes"] = v["notes"][:500]
             prefs[k] = p
-    inst = (d.get("settings") or {}).get("instrument")
     return {"favorites": ids(d.get("favorites")), "setlist": ids(d.get("setlist")), "prefs": prefs,
-            "settings": {"instrument": inst if inst in ("uke", "bari", "guitar") else "uke"}}
+            "settings": _settings(d.get("settings"))}
 
 
 def save_state(s):
@@ -391,6 +419,104 @@ def ai_chords(title, artist, lyrics, instrument, key):
     return text
 
 
+# ---------- Sicherung, Update, Listen-Import ----------
+VERSION_FILE = ROOT / "VERSION"
+UPDATE_DIR = STATE_FILE.parent
+REPO = os.environ.get("UPDATE_REPO", "lazyAwly/raspberry-pi-tool")
+MAX_RESTORE = 30_000_000
+
+
+def make_backup():
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for p in sorted(SONGS.glob("*.txt")):
+            z.write(p, f"songs/{p.name}")
+        if STATE_FILE.exists():
+            z.writestr("state.json", json.dumps(load_state(), ensure_ascii=False))
+    return buf.getvalue()
+
+
+def restore_backup(data):
+    """Spielt Songs und Zustand aus einem Backup-ZIP ein (vorhandene Songs werden überschrieben, nichts gelöscht)."""
+    try:
+        z = zipfile.ZipFile(io.BytesIO(data))
+    except zipfile.BadZipFile:
+        raise ValueError("Keine gültige Sicherungsdatei")
+    songs = 0
+    total = 0
+    SONGS.mkdir(parents=True, exist_ok=True)
+    for info in z.infolist():
+        total += info.file_size
+        if total > 100_000_000:
+            raise ValueError("Datei zu groß")
+        m = re.fullmatch(r"songs/([a-z0-9-]+)\.txt", info.filename)
+        if m and info.file_size < 500_000:
+            (SONGS / f"{m.group(1)}.txt").write_bytes(z.read(info))
+            songs += 1
+        elif info.filename == "state.json" and info.file_size < 2_000_000:
+            save_state(clean_state(json.loads(z.read(info))))
+    return songs
+
+
+def current_version():
+    try:
+        return VERSION_FILE.read_text().strip()
+    except OSError:
+        return ""
+
+
+def update_check():
+    cur = current_version()
+    req = urllib.request.Request(f"https://api.github.com/repos/{REPO}/commits/main",
+                                 headers={"Accept": "application/vnd.github.sha", "User-Agent": "ukulele-pi"})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        sha = r.read().decode().strip()
+    return {"current": cur, "latest": sha[:7], "newer": bool(cur) and not cur.endswith(sha[:7]) or not cur}
+
+
+def update_status():
+    log = UPDATE_DIR / "update.log"
+    req = UPDATE_DIR / "update-request"
+    try:
+        text = log.read_text(encoding="utf-8", errors="replace")[-1500:]
+    except OSError:
+        text = ""
+    return {"pending": req.exists(), "log": text, "version": current_version()}
+
+
+def request_update():
+    UPDATE_DIR.mkdir(parents=True, exist_ok=True)
+    (UPDATE_DIR / "update.log").write_text("", encoding="utf-8")
+    (UPDATE_DIR / "update-request").write_text(str(int(time.time())), encoding="utf-8")
+
+
+def import_best(query, instrument="uke"):
+    """Sucht zu 'Interpret - Titel' den besten Akkord-Treffer und legt ihn in der Bibliothek ab."""
+    q = query.strip()
+    if len(q) < 3 or len(q) > 150:
+        raise ValueError("Zeile zu kurz oder zu lang")
+    results = [r for r in web_search(q, instrument) if r.get("chords") and not r.get("listing")]
+    last = None
+    for r in results[:3]:
+        try:
+            d = import_url(r["url"])
+        except (ValueError, OSError) as e:
+            last = e
+            continue
+        if sum(1 for l in d["text"].split("\n") if _is_chord_line(l)) < 2 and not chordpro.looks_like_chordpro(d["text"]):
+            continue
+        title, artist = d.get("title") or q, d.get("artist") or ""
+        if " - " in q and (not artist or not d.get("title")):
+            a, t = q.split(" - ", 1)
+            artist, title = artist or a.strip(), d.get("title") or t.strip()
+        title, artist, text = chordpro.normalize(title, artist, d["text"])
+        if (SONGS / f"{slugify(f'{title}-{artist}' if artist else title)}.txt").exists():
+            return {"id": slugify(f"{title}-{artist}" if artist else title), "title": title, "artist": artist, "skipped": True}
+        sid = write_song(title, artist, text)
+        return {"id": sid, "title": title, "artist": artist}
+    raise ValueError("Kein passender Treffer" if not last else f"Nicht ladbar: {last}")
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=str(STATIC), **kw)
@@ -425,6 +551,24 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(load_state())
         if path == "/api/config":
             return self._json({"ai": bool(ai_key()), "model": AI_MODEL})
+        if path == "/api/backup":
+            data = make_backup()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Disposition", f'attachment; filename="ukulele-sicherung-{time.strftime("%Y-%m-%d")}.zip"')
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        if path == "/api/version":
+            return self._json({"version": current_version()})
+        if path == "/api/update-check":
+            try:
+                return self._json(update_check())
+            except (urllib.error.URLError, OSError, ValueError) as e:
+                return self._json({"error": f"GitHub nicht erreichbar: {e}"}, 502)
+        if path == "/api/update-status":
+            return self._json(update_status())
         if path == "/api/search":
             qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             q = (qs.get("q") or [""])[0].strip()
@@ -447,7 +591,17 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         try:
+            if self.path == "/api/restore":
+                n = int(self.headers.get("Content-Length", 0))
+                if n <= 0 or n > MAX_RESTORE:
+                    raise ValueError("ungültige Größe")
+                return self._json({"songs": restore_backup(self.rfile.read(n))})
             d = self._body()
+            if self.path == "/api/update":
+                request_update()
+                return self._json({"ok": True})
+            if self.path == "/api/import-best":
+                return self._json(import_best(str(d["query"]), str(d.get("instrument", "uke"))), 201)
             if self.path == "/api/songs":
                 sid = d.get("id")
                 if sid is not None and not (isinstance(sid, str) and SLUG.fullmatch(sid)):

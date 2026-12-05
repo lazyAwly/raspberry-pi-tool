@@ -57,7 +57,26 @@ const Metronome = (() => {
   document.getElementById("metro-sig").value = beats;
   drawDots(); show();
 
+  // Einzählen: n Klicks im aktuellen Tempo, danach done()
+  let ci = null;
+  function countIn(n, tick, done) {
+    ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+    ctx.resume();
+    let i = 0;
+    const step = () => {
+      click(ctx.currentTime + 0.01, i === 0);
+      tick(n - i);
+      if (++i >= n) { ci = setTimeout(() => { ci = null; done(); }, 60000 / bpm); return; }
+      ci = setTimeout(step, 60000 / bpm);
+    };
+    step();
+  }
+  const cancelCountIn = () => { clearTimeout(ci); ci = null; };
+
   return {
+    countIn, cancelCountIn,
+    get counting() { return ci !== null; },
+    get bpm() { return bpm; },
     get running() { return !!timer; },
     get open() { return !panel.hidden; },
     toggle() { panel.hidden = !panel.hidden; if (panel.hidden) stop(); },

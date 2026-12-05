@@ -17,7 +17,7 @@
       <option value="guitar">🎸 Gitarre</option>
     </select>
     <button id="add">＋ Neu</button>
-    <button id="btn-settings" title="Einstellungen (KI-Schlüssel)">⚙</button>
+    <button id="btn-settings" title="Einstellungen">⚙</button>
     <button id="btn-tuner" title="Stimmgerät">🎯 Stimmen</button>
     <button id="btn-metro" title="Metronom">⏱ Metronom</button>
     <button id="fire">🔥 Kamin</button>
@@ -32,8 +32,14 @@
   <div class="grp" title="Transponieren">
     <button id="tdown">♭ −</button><span id="tkey" class="val">0</span><button id="tup">♯ +</button>
   </div>
+  <div class="grp" title="Kapodaster">
+    <button id="capodn">Kapo −</button><span id="capo" class="val">0</span><button id="capoup">＋</button>
+    <button id="easy" title="Schlägt Kapo und Tonart mit den einfachsten Griffen vor">💡</button>
+  </div>
   <div class="grp">
     <button id="chords" class="on">🎼 Akkorde</button>
+    <button id="bigbtn" title="Große Akkord-Ansicht (Taste B)">🔎 Groß</button>
+    <button id="pagebtn" title="Seitenweise statt Scrollen (Taste P)">📄 Seiten</button>
   </div>
   <div class="grp" title="Auto-Scroll">
     <button id="scroll">▶ Auto-Scroll</button>
@@ -45,10 +51,12 @@
   <div class="grp">
     <button id="fav" title="Favorit">☆</button>
     <button id="setl" title="Zur Setlist hinzufügen">＋ Setlist</button>
+    <button id="notebtn" title="Notiz zum Song">📝</button>
     <button id="edit">✎</button>
   </div>
 </nav>
 <div id="chordstrip" hidden></div>
+<div id="notebar" hidden></div>
 
 <main id="library">
   <input id="search" type="search" placeholder="Suchen … Titel, Interpret oder beides" autocomplete="off">
@@ -56,12 +64,20 @@
     <button data-tab="all" class="on">Alle</button>
     <button data-tab="fav">★ Favoriten</button>
     <button data-tab="set">Setlist</button>
+    <button data-tab="recent">🕘 Zuletzt</button>
+    <button id="random" title="Zufälliger Song aus der Liste">🎲 Zufall</button>
+    <button id="listimp" title="Mehrere Songs per Namensliste holen">📋 Liste importieren</button>
     <span id="count"></span>
   </div>
   <ul id="list"></ul>
 </main>
 
 <main id="viewer" hidden><pre id="tab"></pre><div id="end">— Ende —</div></main>
+<div id="pageinfo" hidden></div>
+<section id="bigview" hidden>
+  <div id="big-now"></div><div id="big-next"></div><div id="big-lyric"></div>
+  <div id="big-info"></div>
+</section>
 
 <dialog id="dlg">
   <form method="dialog" id="form">
@@ -92,10 +108,47 @@
 <dialog id="setdlg">
   <form method="dialog" id="setform">
     <h2>Einstellungen</h2>
-    <p class="msg">KI-Funktion (Akkorde erzeugen): Dafür wird ein Anthropic-API-Schlüssel gebraucht (console.anthropic.com). Er wird nur auf diesem Pi gespeichert und nie wieder angezeigt. Pro Song fallen wenige Cent an.</p>
+    <div class="grid2">
+      <label>Instrument</label>
+      <select id="s-inst"><option value="uke">Ukulele</option><option value="bari">Bariton-Ukulele</option><option value="guitar">Gitarre</option></select>
+      <label>Kamin nach (Minuten ohne Eingabe)</label>
+      <input id="s-idle" type="number" min="1" max="120">
+      <label>Nachts nur schwarz von … bis</label>
+      <span class="two"><input id="s-nfrom" type="time"><input id="s-nto" type="time"></span>
+      <label>Fußschalter / Bluetooth-Pedal</label>
+      <select id="s-pedal"><option value="page">Blättern (Seite/Bildschirm)</option><option value="chord">Nächster Akkord (große Ansicht)</option><option value="off">Aus</option></select>
+      <label>Einzählen vor Auto-Scroll</label>
+      <select id="s-count"><option value="0">Aus (3 Sek. Countdown)</option><option value="2">2 Schläge</option><option value="4">4 Schläge</option><option value="8">8 Schläge</option></select>
+    </div>
+    <h3>KI</h3>
+    <p class="msg">Zum Akkorde-Erzeugen wird ein Anthropic-API-Schlüssel gebraucht (console.anthropic.com). Er bleibt nur auf diesem Pi und wird nie wieder angezeigt. Pro Song fallen wenige Cent an.</p>
     <input id="s-key" type="password" placeholder="API-Schlüssel (sk-ant-…)" autocomplete="off">
+    <div class="row"><button type="button" id="s-remove" class="danger">Schlüssel löschen</button></div>
+    <h3>Sicherung</h3>
+    <div class="row"><a id="s-backup" href="/api/backup" download class="btnlink">⬇ Sicherung herunterladen</a>
+      <label class="filebtn">⬆ Sicherung einspielen<input id="s-restore" type="file" accept=".zip" hidden></label></div>
+    <h3>Aktualisierung</h3>
+    <p id="s-ver" class="msg"></p>
+    <div class="row"><button type="button" id="s-check">Nach Update suchen</button><button type="button" id="s-update" disabled>⟳ Jetzt aktualisieren</button></div>
     <p id="s-msg" class="msg"></p>
-    <div class="row"><button type="button" id="s-remove" class="danger">Schlüssel löschen</button><span class="sp"></span><button value="cancel" formnovalidate>Schließen</button><button id="s-save" value="ok">Speichern</button></div>
+    <div class="row"><span class="sp"></span><button value="cancel" formnovalidate>Schließen</button><button id="s-save" value="ok">Speichern</button></div>
+  </form>
+</dialog>
+
+<dialog id="listdlg">
+  <h2>Songs per Liste holen</h2>
+  <p class="msg">Eine Zeile pro Song, z. B. „Eric Clapton - Wonderful Tonight“ (höchstens 25 auf einmal). Für jede Zeile wird der beste Akkord-Treffer im Internet gesucht und in die Bibliothek gelegt. Das dauert etwa 3–5 Sekunden pro Song.</p>
+  <textarea id="l-text" rows="8" placeholder="Interpret - Titel&#10;Interpret - Titel"></textarea>
+  <ul id="l-res"></ul>
+  <p id="l-msg" class="msg"></p>
+  <div class="row"><span class="sp"></span><button id="l-close">Schließen</button><button id="l-go" class="on">Start</button></div>
+</dialog>
+
+<dialog id="notedlg">
+  <form method="dialog">
+    <h2>Notiz zum Song</h2>
+    <textarea id="n-text" rows="5" maxlength="500" placeholder="z. B. Kapo 2, nach der Bridge langsamer, Intro nur Zupfen"></textarea>
+    <div class="row"><span class="sp"></span><button value="cancel" formnovalidate>Abbrechen</button><button value="ok" id="n-save">Speichern</button></div>
   </form>
 </dialog>
 

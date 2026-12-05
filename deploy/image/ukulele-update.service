@@ -1,0 +1,8 @@
+[Unit]
+Description=App aktualisieren (ausgelöst über die Einstellungen)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c '/opt/ukulele/deploy/update.sh >> /opt/ukulele/data/update.log 2>&1; echo "ENDE" >> /opt/ukulele/data/update.log; rm -f /opt/ukulele/data/update-request'

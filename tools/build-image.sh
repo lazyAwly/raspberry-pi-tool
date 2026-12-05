@@ -49,11 +49,12 @@ chmod 1777 "$APP/static/media"                  # Videos kann jeder Benutzer hin
 chmod +x "$APP/server.py" "$APP"/deploy/*.sh "$APP"/deploy/image/*.sh
 
 SYS="$MNT/etc/systemd/system"
-install -m 644 "$REPO/deploy/image/ukulele-tabs.service" "$REPO/deploy/image/ukulele-firstboot.service" "$REPO/deploy/image/ukulele-media.service" "$SYS/"
+install -m 644 "$REPO/deploy/image/ukulele-tabs.service" "$REPO/deploy/image/ukulele-firstboot.service" "$REPO/deploy/image/ukulele-media.service" "$REPO/deploy/image/ukulele-update.service" "$REPO/deploy/image/ukulele-update.path" "$SYS/"
 mkdir -p "$SYS/multi-user.target.wants"
 ln -sf /etc/systemd/system/ukulele-tabs.service "$SYS/multi-user.target.wants/ukulele-tabs.service"
 ln -sf /etc/systemd/system/ukulele-firstboot.service "$SYS/multi-user.target.wants/ukulele-firstboot.service"
 ln -sf /etc/systemd/system/ukulele-media.service "$SYS/multi-user.target.wants/ukulele-media.service"
+ln -sf /etc/systemd/system/ukulele-update.path "$SYS/multi-user.target.wants/ukulele-update.path"
 mkdir -p "$MNT/etc/xdg/autostart"
 install -m 644 "$REPO/deploy/image/ukulele-kiosk.desktop" "$MNT/etc/xdg/autostart/"
 echo "ukulele-tabs $(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || echo unknown) auf $BASE_NAME" > "$MNT/etc/ukulele-image-release"

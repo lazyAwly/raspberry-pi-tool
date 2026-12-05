@@ -50,17 +50,40 @@ Das Image bauen: unter **Actions → „SD-Karten-Image bauen" → Run workflow*
 
 ## Updates (ohne neues Image)
 
-Auf dem Pi per SSH (`ssh <benutzer>@<hostname>.local`):
+**Per Knopf:** ⚙ Einstellungen → „Nach Update suchen“ → „Jetzt aktualisieren“. Die Seite lädt danach von selbst neu.
 
-    sudo /opt/ukulele/deploy/update.sh
+**Einmalig nötig** (damit der Knopf funktioniert, wenn dein Pi noch ein älteres Image hat): per SSH (`ssh <benutzer>@<hostname>.local`)
 
-Das holt den neuesten Stand aus diesem Repo, ersetzt den Programmcode und startet den Dienst neu. **Songs, Favoriten, Einstellungen, KI-Schlüssel und Videos bleiben unberührt**, neue mitgelieferte Songs werden ergänzt. Danach die Seite neu laden (F5) oder den Pi neu starten.
+    curl -fsSL https://raw.githubusercontent.com/lazyAwly/raspberry-pi-tool/main/deploy/update.sh | sudo sh
 
-Weil das Repo privat ist, braucht der Pi dafür einmalig ein GitHub-Token mit nur Lesezugriff:
-1. GitHub → Settings → Developer settings → Fine-grained personal access tokens → neues Token, Repository `raspberry-pi-tool`, Berechtigung *Contents: Read-only*.
-2. Auf dem Pi: `echo "github_pat_…" | sudo tee /etc/ukulele-update-token >/dev/null && sudo chmod 600 /etc/ukulele-update-token`
+Das installiert auch den Update-Dienst für den Knopf. Alternativ jederzeit manuell: `sudo /opt/ukulele/deploy/update.sh`.
 
-Ein neues Image brauchst du nur, wenn sich am System selbst etwas ändert (z. B. neue Systemdienste), nicht für App-Änderungen.
+Das Update ersetzt nur den Programmcode. **Songs, Favoriten, Einstellungen, KI-Schlüssel und Videos bleiben unberührt**, neue mitgelieferte Songs werden ergänzt.
+
+Das Repo muss dafür öffentlich sein. Bleibt es privat, speichere auf dem Pi ein GitHub-Token (nur *Contents: Read-only*): `echo "github_pat_…" | sudo tee /etc/ukulele-update-token >/dev/null && sudo chmod 600 /etc/ukulele-update-token` (der Knopf und die Raw-URL oben gehen dann nicht, nur `sudo /opt/ukulele/deploy/update.sh`).
+
+Ein neues Image brauchst du nur, wenn sich am System selbst etwas ändert, nicht für App-Änderungen.
+
+## Einstellungen, Sicherung
+
+⚙ öffnet die Einstellungen: Instrument, Minuten bis zum Kamin, Nachtfenster (nur schwarzer Bildschirm statt Video, z. B. 22:00–06:00), Fußschalter-Verhalten, Einzählen (Metronom-Schläge vor dem Auto-Scroll), KI-Schlüssel, Sicherung und Update.
+
+**Sicherung:** lädt alle Songs plus Favoriten/Setlist/Notizen als ZIP herunter (der KI-Schlüssel ist nie enthalten). „Sicherung einspielen“ stellt sie wieder her, auch auf einem frisch geflashten Pi.
+
+Echtes Abschalten des Monitors (Stromsparen) braucht Systemrechte und ist nicht eingebaut. Der Nachtmodus macht den Bildschirm nur schwarz.
+
+## Spielen: Pedal, Seiten, große Akkorde
+
+- **Fußschalter / Bluetooth-Pedal:** Pedale, die wie eine Tastatur arbeiten (z. B. PageUp/PageDown oder Pfeiltasten), funktionieren direkt. *Blättern* (Standard): PageDown/PageUp blättert eine Seite bzw. Bildschirmhöhe. *Nächster Akkord*: öffnet die große Ansicht und schaltet damit weiter. Einstellbar in ⚙.
+- **📄 Seiten (Taste P):** Song in zwei Spalten, Blättern statt Scrollen; Akkord- und Textzeile bleiben zusammen.
+- **🔎 Groß (Taste B):** aktueller und nächster Akkord riesig mit Griffbild, darunter die Textzeile. Weiter per Tippen (rechts), Pedal, Leertaste oder →; zurück per ←, Tippen links.
+- **Kapo und 💡:** „Kapo +/−“ rechnet die gezeigten Akkorde um, der Klang bleibt gleich. 💡 sucht die Kapo-Stellung (0–5) mit den einfachsten Griffen.
+- **📝 Notiz** pro Song, **🕘 Zuletzt** gespielt, **🎲 Zufall**.
+- **Bluetooth-Lautsprecher** (für Metronom-Ton): in der Pi-Oberfläche oben rechts das Bluetooth-Symbol → Lautsprecher koppeln (Pi OS Desktop).
+
+## Songs per Liste holen
+
+Alle Songs einer Seite wie Ultimate Guitar automatisch zu übernehmen ist nicht vorgesehen (Nutzungsbedingungen und Urheberrecht). Stattdessen: Bibliothek → **📋 Liste importieren**, pro Zeile „Interpret - Titel“ (bis 25 auf einmal). Für jede Zeile wird der beste Akkord-Treffer gesucht und gespeichert; vorhandene Songs bleiben unberührt.
 
 ## Starten ohne Image
 
@@ -74,4 +97,4 @@ Auf einem bereits eingerichteten Pi (Raspberry Pi OS mit Desktop und Chromium):
 
 ## Tastatur
 
-Bibliothek: ↑/↓ wählen, Enter öffnen. Song: Leertaste Auto-Scroll, ↑/↓ Tempo, +/− Schrift, T transponieren (Shift = abwärts), ←/→ vorheriger/nächster Setlist-Song, Esc zurück.
+Bibliothek: ↑/↓ wählen, Enter öffnen. Song: Leertaste Auto-Scroll, B große Akkorde, P Seiten, Bild↓/↑ Pedal, ↑/↓ Tempo, +/− Schrift, T transponieren (Shift = abwärts), ←/→ vorheriger/nächster Setlist-Song, Esc zurück.
