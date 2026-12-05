@@ -4,7 +4,9 @@ const Fireplace = (() => {
   const box = document.getElementById("fireplace");
   const video = document.getElementById("fire-video");
   const hint = document.getElementById("fire-hint");
-  let files = null;
+  const clock = document.getElementById("fire-clock");
+  let files = null, tick = null;
+  const showTime = () => (clock.textContent = new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }));
 
   async function pick() {
     if (!files) {
@@ -18,6 +20,7 @@ const Fireplace = (() => {
     async start() {
       if (this.active) return;
       box.hidden = false;
+      showTime(); tick = setInterval(showTime, 5000);
       const f = await pick();
       if (!f) { hint.hidden = false; return; }
       hint.hidden = true;
@@ -27,6 +30,7 @@ const Fireplace = (() => {
     },
     stop() {
       if (!this.active) return;
+      clearInterval(tick);
       video.pause(); video.removeAttribute("src"); video.load();
       box.hidden = true;
     },

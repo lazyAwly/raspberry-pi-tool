@@ -9,40 +9,102 @@
 <body>
 <header id="bar">
   <button id="back" hidden>← Bibliothek</button>
-  <h1 id="title">Ukulele-Tabs</h1>
+  <h1 id="title">🎵 Ukulele</h1>
   <div id="tools">
-    <button id="slower" hidden title="Langsamer scrollen">⏪</button>
-    <button id="scroll" hidden title="Auto-Scroll (Leertaste)">▶ Scroll</button>
-    <button id="faster" hidden title="Schneller scrollen">⏩</button>
-    <button id="smaller" hidden>A−</button>
-    <button id="bigger" hidden>A+</button>
     <button id="add">＋ Neu</button>
+    <button id="btn-tuner" title="Stimmgerät">🎯 Stimmen</button>
+    <button id="btn-metro" title="Metronom">⏱ Metronom</button>
     <button id="fire">🔥 Kamin</button>
   </div>
 </header>
 
+<nav id="songbar" hidden>
+  <div class="grp">
+    <button id="prev" hidden title="Vorheriger Song in der Setlist">◀</button>
+    <button id="next" hidden title="Nächster Song in der Setlist">▶</button>
+  </div>
+  <div class="grp" title="Transponieren">
+    <button id="tdown">♭ −</button><span id="tkey" class="val">0</span><button id="tup">♯ +</button>
+  </div>
+  <div class="grp">
+    <button id="chords" class="on">🎼 Akkorde</button>
+  </div>
+  <div class="grp" title="Auto-Scroll">
+    <button id="scroll">▶ Auto-Scroll</button>
+    <button id="slower">−</button><span id="speed" class="val">30</span><button id="faster">＋</button>
+  </div>
+  <div class="grp">
+    <button id="smaller">A−</button><button id="bigger">A+</button>
+  </div>
+  <div class="grp">
+    <button id="fav" title="Favorit">☆</button>
+    <button id="setl" title="Zur Setlist hinzufügen">＋ Setlist</button>
+    <button id="edit">✎</button>
+  </div>
+</nav>
+<div id="chordstrip" hidden></div>
+
 <main id="library">
   <input id="search" type="search" placeholder="Suchen … (Titel oder Interpret)" autocomplete="off">
+  <div id="tabs">
+    <button data-tab="all" class="on">Alle</button>
+    <button data-tab="fav">★ Favoriten</button>
+    <button data-tab="set">Setlist</button>
+    <span id="count"></span>
+  </div>
   <ul id="list"></ul>
 </main>
 
-<main id="viewer" hidden><pre id="tab"></pre></main>
+<main id="viewer" hidden><pre id="tab"></pre><div id="end">— Ende —</div></main>
 
 <dialog id="dlg">
   <form method="dialog" id="form">
-    <h2>Neuen Tab hinzufügen</h2>
-    <input id="f-title" placeholder="Titel" required>
+    <h2 id="dlg-title">Neuen Song hinzufügen</h2>
+    <div class="import">
+      <input id="f-url" type="url" placeholder="Link zu einer Seite mit Akkorden/Tabs …">
+      <button type="button" id="f-load">Von Link laden</button>
+    </div>
+    <div class="import">
+      <label class="filebtn">📁 Datei(en) wählen (.txt, .cho, .pro)<input id="f-file" type="file" accept=".txt,.cho,.crd,.chopro,.pro,.chordpro,text/plain" multiple hidden></label>
+    </div>
+    <input id="f-title" placeholder="Titel (bei ChordPro-Text automatisch)">
     <input id="f-artist" placeholder="Interpret (optional)">
-    <textarea id="f-text" placeholder="Tab / Akkorde hier einfügen" rows="14" required></textarea>
-    <div class="row"><button value="cancel" formnovalidate>Abbrechen</button><button id="save" value="ok">Speichern</button></div>
+    <textarea id="f-text" placeholder="Text mit Akkorden/Tab einfügen. Format 'Akkorde über dem Text' oder ChordPro mit [C]Akkorden im Text." rows="12" required></textarea>
+    <p id="f-msg" class="msg"></p>
+    <div class="row"><button type="button" id="f-del" class="danger" hidden>Löschen</button><span class="sp"></span><button value="cancel" formnovalidate>Abbrechen</button><button id="save" value="ok">Speichern</button></div>
   </form>
 </dialog>
+
+<section id="tuner" class="panel" hidden>
+  <div class="phead"><b>Stimmgerät</b><label><input type="checkbox" id="tuner-lowg"> Low-G</label></div>
+  <div id="tuner-note">–</div>
+  <div id="tuner-meter"><div id="tuner-needle"></div><i></i></div>
+  <div id="tuner-info">Zupfe eine Saite …</div>
+  <div id="tuner-strings"><span data-n="G">G</span><span data-n="C">C</span><span data-n="E">E</span><span data-n="A">A</span></div>
+</section>
+
+<section id="metro" class="panel" hidden>
+  <div class="phead"><b>Metronom</b>
+    <select id="metro-sig"><option value="2">2/4</option><option value="3">3/4</option><option value="4">4/4</option><option value="6">6/8</option></select>
+  </div>
+  <div id="metro-big"><span id="metro-bpm">80</span><small>BPM</small></div>
+  <div id="metro-dots"></div>
+  <div class="mrow">
+    <button id="metro-minus5">−5</button><button id="metro-minus">−</button><button id="metro-plus">＋</button><button id="metro-plus5">＋5</button>
+  </div>
+  <div class="mrow"><button id="metro-tap">Tap</button><button id="metro-start">▶ Start</button></div>
+</section>
 
 <div id="fireplace" hidden>
   <video id="fire-video" loop playsinline></video>
   <p id="fire-hint" hidden>Kein Feuer-Video gefunden.<br>Lege eine .mp4 in <code>static/media/</code> (siehe README).</p>
+  <div id="fire-clock"></div>
 </div>
+
+<script src="chords.js"></script>
 <script src="fire.js"></script>
+<script src="tuner.js"></script>
+<script src="metronome.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

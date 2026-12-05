@@ -1,0 +1,11 @@
+title: Waltzing Matilda
+artist: Banjo Paterson
+
+       C             F           C
+Once a jolly swagman camped by a billabong,
+  C                  G7       C
+under the shade of a coolibah tree,
+       C          F           C               Am
+and he sang as he watched and waited till his billy boiled:
+        C                 G7         C
+"You'll come a-waltzing Matilda with me."

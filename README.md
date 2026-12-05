@@ -1,40 +1,47 @@
-# raspberry-pi-tool – Ukulele-Tabs & Kaminfeuer
+# raspberry-pi-tool – Ukulele-Tabs, Stimmgerät & Kaminfeuer
 
-Für einen Raspberry Pi 4 mit Monitor im Wohnzimmer:
+Für einen Raspberry Pi 4 mit Monitor im Wohnzimmer. Läuft als kleine Web-App (nur Python 3 + Browser, nichts zu installieren).
 
-- **Tab-Bibliothek**: Songs suchen, öffnen, groß anzeigen (Schriftgröße, Auto-Scroll).
-- **Kaminfeuer-Bildschirmschoner** mit echtem Video (inkl. Ton): startet nach 5 Minuten ohne Eingabe (`?idle=Minuten` in der URL ändert das) oder per Knopf „🔥 Kamin“. Jede Eingabe beendet ihn.
-- **Tabs hinzufügen** direkt im Browser, auch vom Handy: `http://<pi-ip>:8080` im selben WLAN, „＋ Neu“, Text einfügen.
+## Funktionen
 
-Nur Python 3 (Standardbibliothek) und ein Browser – nichts zu installieren.
+- **Bibliothek** mit rund 55 gemeinfreien Songs (deutsche Volks- und Weihnachtslieder, englische Klassiker), Suche, **Favoriten** und **Setlist** (sortierbar, mit ◀ ▶ zum nächsten Song).
+- **Akkord-Diagramme** für Ukulele (G-C-E-A) oberhalb des Songs, Akkorde im Text farbig.
+- **Transponieren** (♭/♯), pro Song gespeichert.
+- **Auto-Scroll**: 3-Sekunden-Countdown, Tempo einstellbar und pro Song gespeichert, stoppt am Ende. Solange er läuft, startet kein Bildschirmschoner.
+- **Stimmgerät** (Mikrofon, auch Low-G) und **Metronom** (Tap-Tempo, 2/4 bis 6/8).
+- **Kaminfeuer-Bildschirmschoner** mit echtem Video, Ton und Uhr. Startet nach 5 Minuten Leerlauf (`?idle=Minuten`), beim geöffneten Song erst nach 4-facher Zeit, nie bei Auto-Scroll/Metronom/Stimmgerät.
 
-## Starten (zum Testen)
+## Songs hinzufügen
 
-    python3 server.py        # dann http://localhost:8080
+Über **＋ Neu** (geht auch vom Handy: `http://<pi-ip>:8080` im selben WLAN):
 
-## Dauerhaft auf dem Pi (Raspberry Pi OS mit Desktop)
+- Text einfügen. Akkorde über dem Text **oder** ChordPro (`[C]Hallo [G]Welt`, wird automatisch umgewandelt).
+- **Von Link laden**: URL einer Seite mit Akkorden einfügen, der Text wird übernommen. Bitte prüfen und bereinigen, und nur Inhalte verwenden, die du nutzen darfst.
+- **Dateien wählen**: `.txt`/`.cho`/`.pro`, auch mehrere auf einmal.
+- **✎** bearbeitet oder löscht einen Song.
+
+Songs liegen als Textdateien in `songs/`. Die mitgelieferte Bibliothek stammt aus `library/*.cho` (ChordPro); neu erzeugen mit `python3 tools/build_library.py`.
+
+Hinweis: Der Server ist ohne Anmeldung im Heimnetz erreichbar; jeder im WLAN kann Songs ändern. Für ein Heimnetz gedacht.
+
+## Feuer-Video
+
+Lege Videos (`.mp4`/`.webm`, am besten 1080p H.264) in `static/media/`; bei mehreren wird zufällig eins gewählt. Kostenlose Clips z. B. auf Pexels/Pixabay (Lizenz prüfen):
+
+    sh deploy/fetch-fire-video.sh <direkte-URL-zur-mp4>
+
+## Starten
+
+Zum Testen: `python3 server.py` und `http://localhost:8080` öffnen.
+
+Dauerhaft auf dem Pi (Raspberry Pi OS mit Desktop, frisch aufgesetzt; ein bestehendes MagicMirror kann dafür überschrieben werden):
 
     git clone https://github.com/lazyAwly/raspberry-pi-tool /home/pi/raspberry-pi-tool
     sudo sh /home/pi/raspberry-pi-tool/deploy/install.sh
     sudo reboot
 
-Der Server läuft dann als Dienst, Chromium startet im Vollbild.
+Der Server läuft als Dienst, Chromium startet im Vollbild und darf das Mikrofon ohne Nachfrage nutzen (USB-Mikrofon anschließen).
 
-## Feuer-Video
+## Tastatur
 
-Lege ein oder mehrere Videos (`.mp4`/`.webm`, am besten 1080p H.264, ideal 10+ Minuten oder nahtlose Schleife) in `static/media/`. Gibt es mehrere, wird zufällig eines gewählt. Das Video läuft in Endlosschleife. Kostenlose Clips gibt es z. B. auf Pexels oder Pixabay (Lizenz prüfen):
-
-    sh deploy/fetch-fire-video.sh <direkte-URL-zur-mp4>
-
-Videos sind per `.gitignore` nicht im Repo.
-
-## Tabs
-
-Jeder Song ist eine Textdatei in `songs/`:
-
-    title: Name
-    artist: Interpret
-
-    (Leerzeile, dann Akkorde/Tab als Monospace-Text)
-
-Tastatur: Enter öffnet den ersten Treffer · Leertaste Auto-Scroll · ↑/↓ Scroll-Tempo · +/− Schrift · Esc zurück.
+Bibliothek: ↑/↓ wählen, Enter öffnen. Song: Leertaste Auto-Scroll, ↑/↓ Tempo, +/− Schrift, T transponieren (Shift = abwärts), ←/→ vorheriger/nächster Setlist-Song, Esc zurück.
