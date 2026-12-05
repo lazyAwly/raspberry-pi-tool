@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pi-Einrichtung für die SD-Karte</title>
+<style>
+  body { font:16px/1.5 system-ui,sans-serif; max-width:720px; margin:2rem auto; padding:0 1rem; color:#222; }
+  h1 { font-size:1.5rem; } label { display:block; margin:.8rem 0 .2rem; font-weight:600; }
+  input, select { width:100%; padding:.55rem; font-size:1rem; border:1px solid #bbb; border-radius:.4rem; box-sizing:border-box; }
+  button { margin-top:1.2rem; padding:.7rem 1.2rem; font-size:1rem; border:0; border-radius:.5rem; background:#c51a4a; color:#fff; cursor:pointer; }
+  .hint { color:#666; font-size:.9rem; } .files a { display:inline-block; margin:.3rem .5rem .3rem 0; padding:.5rem .8rem; border:1px solid #c51a4a; border-radius:.4rem; color:#c51a4a; text-decoration:none; }
+  pre { background:#f4f4f4; padding:.7rem; border-radius:.4rem; overflow:auto; font-size:.85rem; } .box { background:#fff8e1; border:1px solid #f0d78c; padding:.7rem 1rem; border-radius:.5rem; }
+</style>
+</head>
+<body>
+<h1>Pi-Einrichtung für die SD-Karte</h1>
+<p>Erzeugt vier kleine Dateien, die du nach dem Beschreiben der SD-Karte auf deren Laufwerk <b>bootfs</b> legst. Dann richtet sich der Pi beim ersten Start selbst ein (Benutzer, WLAN, SSH), ganz ohne Tastatur. Alles läuft nur in diesem Browserfenster, es wird nichts hochgeladen.</p>
+
+<label>Benutzername</label><input id="user" value="ukulele" autocapitalize="off">
+<div class="hint">Nur Kleinbuchstaben, Ziffern und Bindestriche, mit einem Buchstaben am Anfang.</div>
+<label>Passwort für den Pi</label><input id="pass" type="password" autocomplete="new-password">
+<label>Hostname (so erreichst du den Pi: <i>hostname</i>.local)</label><input id="host" value="ukulele" autocapitalize="off">
+<label>WLAN-Name (leer lassen bei Netzwerkkabel)</label><input id="ssid" autocapitalize="off">
+<label>WLAN-Passwort</label><input id="wpass" type="password" autocomplete="off">
+<label>WLAN-Land</label><input id="cc" value="DE" maxlength="2">
+<label>Zeitzone</label><input id="tz" value="Europe/Berlin">
+<button id="go">Dateien erzeugen</button>
+<p id="msg" class="hint"></p>
+<div id="out" hidden>
+  <div class="box"><b>So geht es weiter:</b>
+    <ol>
+      <li>Alle vier Dateien speichern (Knöpfe unten).</li>
+      <li>SD-Karte mit dem Raspberry Pi Imager beschreiben. Danach die Karte <b>neu einstecken</b> (der Imager wirft sie sonst aus), bis das Laufwerk <b>bootfs</b> erscheint.</li>
+      <li>Die Dateien dort hineinlegen. Die vorhandenen <code>user-data</code> und <code>network-config</code> dabei <b>ersetzen</b>.</li>
+      <li>Karte auswerfen, in den Pi stecken, einschalten.</li>
+    </ol>
+  </div>
+  <div class="files" id="files"></div>
+  <p class="hint">Die Datei „ssh“ ist absichtlich leer. Falls dein Browser sie umbenennt (z. B. „ssh.txt“), benenne sie wieder in „ssh“ um.</p>
+  <pre id="preview"></pre>
+</div>
+
+<script>
+const enc = new TextEncoder();
+const cat = (...a) => { const n = a.reduce((s, x) => s + x.length, 0), o = new Uint8Array(n); let p = 0; for (const x of a) { o.set(x, p); p += x.length; } return o; };
+const H = async (d) => new Uint8Array(await crypto.subtle.digest("SHA-512", d));
+const rep = (b, n) => { const o = new Uint8Array(n); for (let i = 0; i < n; i++) o[i] = b[i % b.length]; return o; };
+
+// SHA-512-crypt ($6$), kompatibel zu "openssl passwd -6" / chpasswd -e
+async function sha512crypt(pw, salt, rounds = 5000) {
+  const P0 = enc.encode(pw), S0 = enc.encode(salt.slice(0, 16));
+  const B = await H(cat(P0, S0, P0));
+  let a = cat(P0, S0);
+  for (let c = P0.length; c > 0; c -= 64) a = cat(a, B.slice(0, Math.min(64, c)));
+  for (let c = P0.length; c > 0; c >>= 1) a = cat(a, c & 1 ? B : P0);
+  let A = await H(a);
+  const DP = await H(rep(P0, P0.length * P0.length));
+  const P = rep(DP, P0.length);
+  const DS = await H(rep(S0, S0.length * (16 + A[0])));
+  const S = rep(DS, S0.length);
+  for (let i = 0; i < rounds; i++) {
+    const parts = [i & 1 ? P : A];
+    if (i % 3) parts.push(S);
+    if (i % 7) parts.push(P);
+    parts.push(i & 1 ? A : P);
+    A = await H(cat(...parts));
+  }
+  const T = "./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+  const trip = [[0,21,42],[22,43,1],[44,2,23],[3,24,45],[25,46,4],[47,5,26],[6,27,48],[28,49,7],[50,8,29],[9,30,51],[31,52,10],[53,11,32],[12,33,54],[34,55,13],[56,14,35],[15,36,57],[37,58,16],[59,17,38],[18,39,60],[40,61,19],[62,20,41]];
+  let out = "";
+  const emit = (w, n) => { for (let i = 0; i < n; i++) { out += T[w & 63]; w >>= 6; } };
+  for (const [x, y, z] of trip) emit((A[x] << 16) | (A[y] << 8) | A[z], 4);
+  emit(A[63], 2);
+  return `$6$${S0.length ? new TextDecoder().decode(S0) : ""}$${out}`;
+}
+
+const q = (s) => '"' + s.replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
+function randSalt() { const T = "./0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"; return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => T[b & 63]).join(""); }
+
+if (typeof document !== "undefined") document.getElementById("go").onclick = async () => {
+  const v = (id) => document.getElementById(id).value.trim();
+  const msg = document.getElementById("msg");
+  const user = v("user"), host = v("host"), pass = document.getElementById("pass").value;
+  if (!/^[a-z][a-z0-9-]{0,31}$/.test(user) || user === "root") return (msg.textContent = "Benutzername ungültig.");
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9-]{0,62}$/.test(host)) return (msg.textContent = "Hostname ungültig (nur Buchstaben, Ziffern, Bindestrich).");
+  if (pass.length < 6) return (msg.textContent = "Bitte ein Passwort mit mindestens 6 Zeichen wählen.");
+  msg.textContent = "Rechne …";
+  const hash = await sha512crypt(pass, randSalt());
+  const files = { "userconf.txt": `${user}:${hash}\n`, "ssh": "" };
+  files["user-data"] = `#cloud-config\nhostname: ${host}\nmanage_etc_hosts: true\ntimezone: ${v("tz") || "Europe/Berlin"}\nssh_pwauth: true\nkeyboard:\n  layout: de\n`;
+  const ssid = v("ssid");
+  files["network-config"] = ssid
+    ? `network:\n  version: 2\n  wifis:\n    wlan0:\n      dhcp4: true\n      optional: true\n      regulatory-domain: ${(v("cc") || "DE").toUpperCase()}\n      access-points:\n        ${q(ssid)}:\n          password: ${q(document.getElementById("wpass").value)}\n  ethernets:\n    eth0:\n      dhcp4: true\n      optional: true\n`
+    : `network:\n  version: 2\n  ethernets:\n    eth0:\n      dhcp4: true\n      optional: true\n`;
+  const box = document.getElementById("files"); box.innerHTML = "";
+  for (const [name, text] of Object.entries(files)) {
+    const a = Object.assign(document.createElement("a"), { textContent: "⬇ " + name, download: name, href: URL.createObjectURL(new Blob([text], { type: "application/octet-stream" })) });
+    box.append(a);
+  }
+  document.getElementById("preview").textContent = ["network-config", "user-data"].map((n) => `--- ${n}\n${files[n].replace(/password: ".*"/, 'password: "••••"')}`).join("\n");
+  document.getElementById("out").hidden = false;
+  msg.textContent = "Fertig.";
+};
+if (typeof module !== "undefined") module.exports = { sha512crypt };
+</script>
+</body>
+</html>

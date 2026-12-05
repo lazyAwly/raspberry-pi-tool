@@ -40,11 +40,9 @@ Lege Videos (`.mp4`/`.webm`, am besten 1080p H.264) in `static/media/`; bei mehr
 
 1. Auf GitHub unter **Releases** die Datei `ukulele-pi-….img.xz` herunterladen (nicht entpacken).
 2. **Raspberry Pi Imager** öffnen → Gerät „Raspberry Pi 4" → Betriebssystem ganz unten **„Eigenes Image verwenden"** → die `.img.xz` wählen → SD-Karte wählen.
-3. Wenn der Imager nach den Einstellungen fragt: **Bearbeiten** und Benutzername/Passwort, **WLAN** (Name, Passwort, Land `DE`), Hostname (z. B. `ukulele`) und SSH eintragen. Schreiben.
+3. **Einstellungen für WLAN/Benutzer:** Bei eigenen Images ist der Menüpunkt „Anpassung" im Imager (v2) gesperrt. Stattdessen `tools/boot-config.html` im Browser öffnen: Benutzer, Passwort, WLAN und Hostname eintragen, vier Dateien erzeugen (`userconf.txt`, `ssh`, `user-data`, `network-config`). Nach dem Schreiben die SD-Karte **neu einstecken** (der Imager wirft sie aus, Option „Medien nach Beenden auswerfen" kann man abschalten), bis das Laufwerk **bootfs** erscheint, und die Dateien dort hineinlegen (vorhandene `user-data`/`network-config` ersetzen). Alternativ: Tastatur und Maus an den Pi, dann führt dich der Einrichtungsassistent beim ersten Start am Bildschirm.
 4. SD-Karte in den Pi, Strom an. Beim **ersten Start** installiert der Pi einmalig den Browser (Chromium) aus dem Internet – das dauert ein paar Minuten, der Bildschirm bleibt so lange leer. Danach startet die App im Vollbild, bei jedem Start.
 5. Vom Handy: `http://ukulele.local:8080` (bzw. `http://<hostname>.local:8080`).
-
-Wenn der Imager keine Einstellungen für eigene Images anbietet, führt dich der Pi beim ersten Start am Bildschirm durch die Einrichtung (Tastatur nötig).
 
 Das Image bauen: unter **Actions → „SD-Karten-Image bauen" → Run workflow**. Das Ergebnis erscheint unter Releases. Lokal: `sudo tools/build-image.sh`.
 
