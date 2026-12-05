@@ -56,9 +56,20 @@ function renderList() {
   const ul = $("list");
   ul.innerHTML = "";
   $("count").textContent = `${hits.length} Song${hits.length === 1 ? "" : "s"}`;
+  const q = $("search").value.trim();
+  const webCard = () => {
+    if (q.length < 2) return;
+    const li = document.createElement("li");
+    li.className = "web";
+    li.innerHTML = '<div class="meta"><div class="t"></div><div class="a">Sucht Akkord-Seiten im Internet</div></div>';
+    li.querySelector(".t").textContent = `🌐 Im Web nach „${q}“ suchen`;
+    li.onclick = () => webSearch(q);
+    ul.append(li);
+  };
   if (!hits.length) {
     const msg = tab === "set" ? "Die Setlist ist leer. Im Song auf „＋ Setlist“ tippen." : tab === "fav" ? "Noch keine Favoriten. Im Song auf ☆ tippen." : "Nichts gefunden. Über „＋ Neu“ einen Song hinzufügen.";
     ul.innerHTML = `<li class="empty">${msg}</li>`;
+    webCard();
     return;
   }
   hits.forEach((s, i) => {
@@ -78,6 +89,7 @@ function renderList() {
     }
     ul.append(li);
   });
+  webCard();
 }
 function move(id, d) {
   const i = S.setlist.indexOf(id), j = i + d;
@@ -174,7 +186,7 @@ const toggleScroll = () => (scrolling ? stopScroll() : startScroll());
 
 // ---------- Bildschirmschoner ----------
 function idleLimit() {
-  if (scrolling || Metronome.running || Tuner.active || $("dlg").open) return Infinity;
+  if (scrolling || Metronome.running || Tuner.active || $("dlg").open || $("webdlg").open || $("setdlg").open) return Infinity;
   return current ? IDLE_MS * 4 : IDLE_MS;
 }
 setInterval(() => { if (!Fireplace.active && Date.now() - lastInput > idleLimit()) Fireplace.start(); }, 5000);
@@ -248,6 +260,70 @@ $("f-del").onclick = async () => {
   await loadAll(); setView(false);
 };
 
+// ---------- Websuche ----------
+async function webSearch(q) {
+  $("web-title").textContent = `Websuche: ${q}`;
+  $("web-msg").textContent = "Suche …";
+  $("web-list").innerHTML = "";
+  if (!$("webdlg").open) $("webdlg").showModal();
+  try {
+    const res = await api(`/api/search?q=${encodeURIComponent(q)}&instrument=${S.settings.instrument}`);
+    $("web-msg").textContent = res.length ? "Seite antippen: Der Text wird geladen und zum Prüfen angezeigt. (Mit ★ markierte Seiten sind Akkord-Seiten.)" : "Keine Treffer.";
+    for (const r of res) {
+      const li = document.createElement("li");
+      li.innerHTML = '<div class="t"></div><div class="h"></div><div class="sn"></div>';
+      li.querySelector(".t").textContent = r.title;
+      li.querySelector(".h").innerHTML = (r.chords ? "<b>★</b> " : "") + esc(r.host);
+      li.querySelector(".sn").textContent = r.snippet;
+      li.onclick = () => importResult(r, q);
+      $("web-list").append(li);
+    }
+  } catch (e) { $("web-msg").textContent = "Fehler: " + e.message; }
+}
+async function importResult(r, q) {
+  $("web-msg").textContent = "Lade Seite …";
+  try {
+    const d = await post("/api/import", { url: r.url });
+    $("webdlg").close();
+    openDialog(null);
+    $("f-title").value = d.title || q;
+    $("f-artist").value = d.artist || "";
+    $("f-text").value = d.text;
+    $("f-url").value = r.url;
+    const chordLines = d.text.split("\n").filter((l) => Chords.isChordLine(l)).length;
+    $("f-msg").textContent = chordLines ? "Geladen. Bitte prüfen, Titel anpassen und speichern." : "Geladen, aber ohne erkennbare Akkorde (nur Text?). Mit „🤖 Akkorde mit KI erzeugen“ kannst du Akkorde ergänzen lassen.";
+  } catch (e) { $("web-msg").textContent = "Diese Seite lässt sich nicht laden (" + e.message + "). Bitte eine andere wählen."; }
+}
+$("web-close").onclick = () => $("webdlg").close();
+
+// ---------- KI ----------
+$("f-ai").onclick = async () => {
+  const text = $("f-text").value.trim();
+  if (!$("f-title").value.trim() && !text) { $("f-msg").textContent = "Bitte Titel eintragen (und ggf. den Text einfügen)."; return; }
+  if (text && Chords.analyze(text).chords.length >= 3 && !confirm("Der Text enthält schon Akkorde. Von der KI neu setzen lassen?")) return;
+  $("f-ai").disabled = true; $("f-msg").textContent = "KI arbeitet … (bis zu einer Minute)";
+  try {
+    const plain = text.split("\n").filter((l) => !Chords.isChordLine(l)).join("\n");
+    const r = await post("/api/ai-chords", { title: $("f-title").value, artist: $("f-artist").value, text: plain, instrument: S.settings.instrument });
+    $("f-text").value = r.text;
+    $("f-msg").textContent = plain.trim() ? "Akkorde ergänzt. Bitte beim Spielen prüfen – die KI kann sich irren." : "Akkordfolge (KI-Vorschlag) eingefügt. Du kannst den Liedtext selbst darunter ergänzen.";
+  } catch (e) { $("f-msg").textContent = "Fehler: " + e.message; }
+  $("f-ai").disabled = false;
+};
+
+// ---------- Einstellungen ----------
+$("btn-settings").onclick = async () => {
+  $("s-key").value = "";
+  const c = await api("/api/config");
+  $("s-msg").textContent = c.ai ? "✓ KI-Schlüssel ist hinterlegt." : "Noch kein Schlüssel hinterlegt.";
+  $("setdlg").showModal();
+};
+$("setform").onsubmit = async (e) => {
+  if (e.submitter?.value !== "ok") return;
+  if ($("s-key").value.trim()) await post("/api/config", { anthropic_key: $("s-key").value.trim() });
+};
+$("s-remove").onclick = async () => { await post("/api/config", { anthropic_key: "" }); $("s-msg").textContent = "Schlüssel gelöscht."; };
+
 // ---------- Knöpfe ----------
 $("fire").onclick = startFire;
 $("back").onclick = () => setView(false);
@@ -274,13 +350,13 @@ document.querySelectorAll("#tabs button").forEach((b) => (b.onclick = () => {
 
 // ---------- Tastatur ----------
 addEventListener("keydown", (e) => {
-  if ($("dlg").open || Fireplace.active) return;
+  if ($("dlg").open || $("webdlg").open || $("setdlg").open || Fireplace.active) return;
   const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName);
   if (!current) {
     const n = visibleSongs().length;
     if (e.key === "ArrowDown" && n) { selIdx = Math.min(n - 1, selIdx + 1); renderList(); document.querySelector("#list .sel")?.scrollIntoView({ block: "nearest" }); e.preventDefault(); }
     else if (e.key === "ArrowUp" && n) { selIdx = Math.max(0, selIdx - 1); renderList(); document.querySelector("#list .sel")?.scrollIntoView({ block: "nearest" }); e.preventDefault(); }
-    else if (e.key === "Enter") visibleSongs()[selIdx] && openSong(visibleSongs()[selIdx].id);
+    else if (e.key === "Enter") { const v = visibleSongs()[selIdx]; v ? openSong(v.id) : $("search").value.trim().length > 1 && webSearch($("search").value.trim()); }
     return;
   }
   if (typing) return;

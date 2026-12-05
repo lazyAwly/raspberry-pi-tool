@@ -17,6 +17,7 @@
       <option value="guitar">🎸 Gitarre</option>
     </select>
     <button id="add">＋ Neu</button>
+    <button id="btn-settings" title="Einstellungen (KI-Schlüssel)">⚙</button>
     <button id="btn-tuner" title="Stimmgerät">🎯 Stimmen</button>
     <button id="btn-metro" title="Metronom">⏱ Metronom</button>
     <button id="fire">🔥 Kamin</button>
@@ -75,8 +76,26 @@
     <input id="f-title" placeholder="Titel (bei ChordPro-Text automatisch)">
     <input id="f-artist" placeholder="Interpret (optional)">
     <textarea id="f-text" placeholder="Text mit Akkorden/Tab einfügen. Format 'Akkorde über dem Text' oder ChordPro mit [C]Akkorden im Text." rows="12" required></textarea>
+    <div class="import"><button type="button" id="f-ai" title="Setzt Akkorde über den eingefügten Text. Ohne Text: typische Akkordfolge.">🤖 Akkorde mit KI erzeugen</button></div>
     <p id="f-msg" class="msg"></p>
     <div class="row"><button type="button" id="f-del" class="danger" hidden>Löschen</button><span class="sp"></span><button value="cancel" formnovalidate>Abbrechen</button><button id="save" value="ok">Speichern</button></div>
+  </form>
+</dialog>
+
+<dialog id="webdlg">
+  <h2 id="web-title">Websuche</h2>
+  <p id="web-msg" class="msg"></p>
+  <ul id="web-list"></ul>
+  <div class="row"><span class="sp"></span><button id="web-close">Schließen</button></div>
+</dialog>
+
+<dialog id="setdlg">
+  <form method="dialog" id="setform">
+    <h2>Einstellungen</h2>
+    <p class="msg">KI-Funktion (Akkorde erzeugen): Dafür wird ein Anthropic-API-Schlüssel gebraucht (console.anthropic.com). Er wird nur auf diesem Pi gespeichert und nie wieder angezeigt. Pro Song fallen wenige Cent an.</p>
+    <input id="s-key" type="password" placeholder="API-Schlüssel (sk-ant-…)" autocomplete="off">
+    <p id="s-msg" class="msg"></p>
+    <div class="row"><button type="button" id="s-remove" class="danger">Schlüssel löschen</button><span class="sp"></span><button value="cancel" formnovalidate>Schließen</button><button id="s-save" value="ok">Speichern</button></div>
   </form>
 </dialog>
 

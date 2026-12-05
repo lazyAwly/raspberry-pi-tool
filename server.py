@@ -146,15 +146,35 @@ class _Text(HTMLParser):
         (self._cur if self._cur is not None else self.out).append(data)
 
 
-def import_url(url):
+def _fetch(url, ua="Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36"):
     _check_public(url)
     opener = urllib.request.build_opener(_SafeRedirect)
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (ukulele-tabs importer)"})
-    with opener.open(req, timeout=12) as r:
+    req = urllib.request.Request(url, headers={"User-Agent": ua, "Accept-Language": "de,en;q=0.8"})
+    with opener.open(req, timeout=15) as r:
         raw = r.read(MAX_BODY)
-        charset = r.headers.get_content_charset() or "utf-8"
-        ctype = r.headers.get_content_type()
-    text = raw.decode(charset, errors="replace")
+        return raw.decode(r.headers.get_content_charset() or "utf-8", errors="replace"), r.headers.get_content_type()
+
+
+def _from_js_store(text):
+    """Manche Akkord-Seiten liefern den Songtext als JSON in der Seite ('js-store'), Akkorde als [ch]Am[/ch]."""
+    m = re.search(r'class="js-store"[^>]*data-content="([^"]+)"', text)
+    if not m:
+        return None
+    try:
+        data = json.loads(html.unescape(m.group(1)))["store"]["page"]["data"]
+        body = data["tab_view"]["wiki_tab"]["content"]
+        info = data.get("tab", {})
+    except (ValueError, KeyError, TypeError):
+        return None
+    body = re.sub(r"\[/?(ch|tab)\]", "", body).replace("\r\n", "\n")
+    return {"title": str(info.get("song_name", "")), "artist": str(info.get("artist_name", "")), "text": body.strip("\n")}
+
+
+def import_url(url):
+    text, ctype = _fetch(url)
+    found = _from_js_store(text)
+    if found:
+        return found
     if ctype != "text/html" and "<html" not in text[:500].lower():
         return {"title": "", "artist": "", "text": text}
     p = _Text()
@@ -163,6 +183,164 @@ def import_url(url):
     title = re.sub(r"\s*(chords?|tabs?|ukulele|akkorde)\b.*$", "", title, flags=re.I).strip()
     body = max(p.pre, key=len) if p.pre else re.sub(r"\n{3,}", "\n\n", "".join(p.out)).strip()
     return {"title": title, "artist": "", "text": body.strip("\n")}
+
+
+# ---------- Websuche (Bing / DuckDuckGo, ohne API-Schlüssel) ----------
+_TAG = re.compile(r"<[^>]+>")
+SKIP_HOSTS = ("youtube.", "youtu.be", "spotify.", "amazon.", "facebook.", "instagram.", "tiktok.", "pinterest.", "bing.com", "duckduckgo.com")
+
+
+def _clean(t):
+    return html.unescape(_TAG.sub("", t)).strip()
+
+
+def _unwrap(href):
+    href = html.unescape(href)
+    if href.startswith("//"):
+        href = "https:" + href
+    u = urllib.parse.urlparse(href)
+    q = urllib.parse.parse_qs(u.query)
+    if "uddg" in q:  # DuckDuckGo-Weiterleitung
+        return q["uddg"][0]
+    if u.hostname and u.hostname.endswith("bing.com") and u.path.startswith("/ck/") and q.get("u"):
+        v = q["u"][0]
+        if v.startswith("a1"):
+            v = v[2:]
+        try:
+            return __import__("base64").urlsafe_b64decode(v + "=" * (-len(v) % 4)).decode("utf-8")
+        except (ValueError, UnicodeDecodeError):
+            return None
+    return href
+
+
+def _parse_ddg(page):
+    out = []
+    for m in re.finditer(r'<a[^>]*class="[^"]*result__a[^"]*"[^>]*>.*?</a>', page, re.S):
+        a = m.group(0)
+        h = re.search(r'href="([^"]+)"', a)
+        if h:
+            rest = page[m.end():m.end() + 2500]
+            sn = re.search(r'class="[^"]*result__snippet[^"]*"[^>]*>(.*?)</(?:a|div|td)>', rest, re.S)
+            out.append((h.group(1), _clean(a), _clean(sn.group(1)) if sn else ""))
+    return out
+
+
+def _parse_bing(page):
+    out = []
+    for b in page.split('<li class="b_algo"')[1:]:
+        h = re.search(r'<h2[^>]*>\s*<a[^>]*href="([^"]+)"[^>]*>(.*?)</a>', b, re.S)
+        if h:
+            sn = re.search(r"<p[^>]*>(.*?)</p>", b, re.S)
+            out.append((h.group(1), _clean(h.group(2)), _clean(sn.group(1)) if sn else ""))
+    return out
+
+
+CHORD_SITES = ("ultimate-guitar.com", "chordie.com", "e-chords.com", "ukutabs.com", "ukulele-tabs.com", "ultralele.com", "chordu.com",
+               "guitartabs.cc", "chordsandlyrics.com", "ukulelehelp.com", "chords-and-tabs.net", "tabs4acoustic.com", "songsterr.com", "uke-leele.com")
+
+
+def web_search(q, instrument="uke"):
+    extra = {"guitar": "chords guitar", "bari": "chords baritone ukulele", "uke": "chords ukulele"}.get(instrument, "chords")
+    query = f"{q} {extra}"
+    engines = [
+        ("https://html.duckduckgo.com/html/?" + urllib.parse.urlencode({"q": query}), _parse_ddg),
+        ("https://www.bing.com/search?" + urllib.parse.urlencode({"q": query, "setlang": "de"}), _parse_bing),
+    ]
+    last_err = None
+    for url, parse in engines:
+        try:
+            page, _ = _fetch(url)
+            results, seen = [], set()
+            for href, title, snippet in parse(page):
+                target = _unwrap(href)
+                host = urllib.parse.urlparse(target or "").hostname or ""
+                if not target or not target.startswith("http") or any(x in host for x in SKIP_HOSTS) or target in seen:
+                    continue
+                seen.add(target)
+                results.append({"title": title, "url": target, "host": host.removeprefix("www."), "snippet": snippet[:200],
+                                "chords": any(host.endswith(x) for x in CHORD_SITES)})
+            if results:
+                results.sort(key=lambda r: not r["chords"])  # Akkord-Seiten zuerst (stabile Sortierung)
+                return results[:10]
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            last_err = e
+    if last_err:
+        raise OSError(f"Suche nicht erreichbar: {last_err}")
+    return []
+
+
+# ---------- Einstellungen (API-Schlüssel) und KI ----------
+CONFIG_FILE = Path(os.environ.get("CONFIG_FILE", ROOT / "data" / "config.json"))
+AI_MODEL = os.environ.get("AI_MODEL", "claude-sonnet-5-5")
+AI_BASE = os.environ.get("ANTHROPIC_BASE_URL", "https://api.anthropic.com")
+
+
+def load_config():
+    try:
+        return json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def save_config(c):
+    CONFIG_FILE.parent.mkdir(parents=True, exist_ok=True)
+    CONFIG_FILE.write_text(json.dumps(c), encoding="utf-8")
+    os.chmod(CONFIG_FILE, 0o600)
+
+
+def ai_key():
+    return os.environ.get("ANTHROPIC_API_KEY") or load_config().get("anthropic_key", "")
+
+
+CHORD_TOKEN = re.compile(r"^[A-G][#b]?(maj|min|m|M|dim|aug|sus[24]?|add)?\d{0,2}(sus[24]?|add\d+)?(/[A-G][#b]?)?$")
+
+
+def _is_chord_line(line):
+    toks = line.split()
+    return bool(toks) and all(CHORD_TOKEN.match(t) or t in ("|", "/", "-", "x2", "x3", "(", ")") for t in toks)
+
+
+INSTRUMENT_DE = {"uke": "Ukulele (Stimmung G-C-E-A)", "bari": "Bariton-Ukulele (D-G-B-E)", "guitar": "Gitarre"}
+
+
+def ai_chords(title, artist, lyrics, instrument, key):
+    k = ai_key()
+    if not k:
+        raise ValueError("Kein KI-Schlüssel hinterlegt (⚙ Einstellungen).")
+    inst = INSTRUMENT_DE.get(instrument, INSTRUMENT_DE["uke"])
+    keyhint = f" Tonart: {key}." if key else " Wähle eine für Anfänger gut spielbare Tonart."
+    if lyrics.strip():
+        system = (f"Du setzt Akkorde für {inst} über einen vom Nutzer gelieferten Liedtext. Gib NUR den Text zurück, im Format 'Akkorde in einer "
+                  "eigenen Zeile über der Textzeile' (Monospace, Akkord steht über der Silbe, bei der er wechselt). Verändere, ergänze oder kürze "
+                  "den Text NICHT, jede Textzeile bleibt Zeichen für Zeichen erhalten. Nutze einfache, gängige Griffe." + keyhint +
+                  " Keine Erklärungen, kein Markdown, keine Codeblöcke.")
+        user = f"Titel: {title}\nInterpret: {artist}\n\n{lyrics}"
+    else:
+        system = (f"Du nennst für {inst} die typische Akkordfolge eines Liedes, aus dem Gedächtnis, ohne Liedtext zu schreiben. Gliedere nach Abschnitten "
+                  "(Intro, Strophe, Refrain, Bridge …), je Abschnitt eine Zeile mit den Akkorden durch Leerzeichen getrennt, evtl. '|' für Taktstriche." +
+                  keyhint + " Keine Textzeilen des Liedes zitieren. Erste Zeile: 'Akkordfolge (KI-Vorschlag, bitte prüfen)'. Kein Markdown.")
+        user = f"Titel: {title}\nInterpret: {artist}"
+    body = json.dumps({"model": AI_MODEL, "max_tokens": 3000, "system": system, "messages": [{"role": "user", "content": user}]}).encode()
+    req = urllib.request.Request(AI_BASE + "/v1/messages", data=body, headers={
+        "x-api-key": k, "anthropic-version": "2023-06-01", "content-type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=90) as r:
+            data = json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        detail = ""
+        try:
+            detail = json.loads(e.read()).get("error", {}).get("message", "")
+        except (ValueError, OSError):
+            pass
+        raise OSError(f"KI-Anfrage abgelehnt ({e.code}) {detail}".strip())
+    text = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text").strip("\n")
+    text = re.sub(r"^```\w*\n|\n```$", "", text).rstrip()
+    if lyrics.strip():  # Sicherung: Textzeilen müssen unverändert sein
+        want = [re.sub(r"\s+", " ", l).strip() for l in lyrics.splitlines() if l.strip() and not _is_chord_line(l)]
+        got = [re.sub(r"\s+", " ", l).strip() for l in text.splitlines() if l.strip() and not _is_chord_line(l)]
+        if want != got:
+            raise ValueError("Die KI hat den Text verändert – bitte nochmal versuchen.")
+    return text
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -197,6 +375,17 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(songs)
         if path == "/api/state":
             return self._json(load_state())
+        if path == "/api/config":
+            return self._json({"ai": bool(ai_key()), "model": AI_MODEL})
+        if path == "/api/search":
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            q = (qs.get("q") or [""])[0].strip()
+            if not q or len(q) > 200:
+                return self._json({"error": "Suchbegriff fehlt"}, 400)
+            try:
+                return self._json(web_search(q, (qs.get("instrument") or ["uke"])[0]))
+            except OSError as e:
+                return self._json({"error": str(e)}, 502)
         if path == "/api/media":
             exts = {".mp4", ".webm", ".m4v", ".mov"}
             d = STATIC / "media"
@@ -219,6 +408,19 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json({"id": sid}, 201)
             if self.path == "/api/import":
                 return self._json(import_url(str(d["url"]).strip()))
+            if self.path == "/api/config":
+                c = load_config()
+                key = str(d.get("anthropic_key", "")).strip()
+                if key:
+                    c["anthropic_key"] = key
+                else:
+                    c.pop("anthropic_key", None)
+                save_config(c)
+                return self._json({"ai": bool(ai_key())})
+            if self.path == "/api/ai-chords":
+                text = ai_chords(str(d.get("title", ""))[:200], str(d.get("artist", ""))[:200], str(d.get("text", ""))[:20000],
+                                 str(d.get("instrument", "uke")), str(d.get("key", ""))[:10])
+                return self._json({"text": text})
         except (ValueError, KeyError, TypeError) as e:
             return self._json({"error": str(e) or "ungültige Anfrage"}, 400)
         except (urllib.error.URLError, OSError) as e:

@@ -12,6 +12,11 @@ Für einen Raspberry Pi 4 mit Monitor im Wohnzimmer. Läuft als kleine Web-App (
 - **Stimmgerät** (Mikrofon; bei der Ukulele auch Low-G) und **Metronom** (Tap-Tempo, 2/4 bis 6/8).
 - **Kaminfeuer-Bildschirmschoner** mit echtem Video und Ton. Startet nach 5 Minuten Leerlauf (`?idle=Minuten`), beim geöffneten Song erst nach 4-facher Zeit, nie bei Auto-Scroll/Metronom/Stimmgerät.
 
+## Websuche und KI
+
+- **Websuche**: Im Suchfeld einen Titel eingeben und „🌐 Im Web nach … suchen" antippen (oder Enter, wenn lokal nichts gefunden wird). Der Pi fragt DuckDuckGo bzw. Bing und zeigt Treffer, Akkord-Seiten (★) zuerst. Ein Treffer wird geladen und im „Neu"-Dialog zum Prüfen angezeigt. Ultimate-Guitar-Seiten werden vollständig ausgelesen, bei anderen Seiten hängt das Ergebnis davon ab, wie sie aufgebaut sind. Die Suchseiten können ihr Format ändern, dann muss der Parser nachgezogen werden.
+- **🤖 Akkorde mit KI** (im „Neu"-Dialog): Mit eingefügtem Liedtext setzt die KI Akkorde über die Zeilen. Der Text wird dabei geprüft und darf nicht verändert werden. Ohne Text liefert sie nur die typische Akkordfolge, ohne Liedtext. Dafür unter ⚙ einen Anthropic-API-Schlüssel eintragen (wird nur auf dem Pi gespeichert). KI-Ergebnisse bitte beim Spielen prüfen.
+
 ## Songs hinzufügen
 
 Über **＋ Neu** (geht auch vom Handy: `http://<pi-ip>:8080` im selben WLAN):
