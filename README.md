@@ -102,6 +102,7 @@ Echtes Abschalten des Monitors (Stromsparen) braucht Systemrechte und ist nicht 
 - **Bibliothek aufräumen:** ⚙ → Bibliothek → „Beispiel-Songs entfernen“. Gelöschte Songs kommen bei Updates nicht wieder.
 
 - **Apple-Look:** große Titel, Symbole im SF-Stil, farbige Song-Kacheln, Glas-Leisten, eingebaute Schriften (Inter, JetBrains Mono; beide frei lizenziert, Lizenzen in `static/fonts/`). Dunkel, Hell oder automatisch.
+- **Interpret-Filter:** Auswahl „Alle Interpreten“ (mit Anzahl) neben der Sortierung; ein Tipp auf den Interpreten in der Liste filtert ebenfalls.
 - **Liedtext-Suche:** Das Suchfeld findet auch Songs, von denen du nur eine Textzeile kennst; der Treffer zeigt die Zeile.
 - **Tonart-Anzeige** (grob erkannt), **Fortschrittsbalken** oben im Song, **↔ Passend** (Schrift so groß, dass die breiteste Zeile passt) und **🖨 Drucken**.
 - **Willkommens-Karte** bei leerer Bibliothek.

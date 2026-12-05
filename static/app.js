@@ -3,7 +3,7 @@ const params = new URLSearchParams(location.search);
 
 let songs = [], current = null, tab = "all", selIdx = 0, editingId = null;
 let S = { favorites: [], setlist: [], prefs: {}, chords: {}, settings: { focus_auto: 1, col_sie: "#ff9ec4", col_er: "#8ec5ff", auto_next: 0, metro_auto: 0, video_url: "", instrument: "uke", idle_minutes: 5, night_from: "", night_to: "", pedal: "page", count_in: 0 } };
-let sortBy = localStorage.sortBy || "title", tagF = "", diffs = null, nextTimer = null, metroByScroll = false, curSpans = [], curIdx = -1;
+let artistF = "", sortBy = localStorage.sortBy || "title", tagF = "", diffs = null, nextTimer = null, metroByScroll = false, curSpans = [], curIdx = -1;
 let paged = localStorage.paged === "1", page = 0, big = false, bigSeq = [], bigIdx = 0;
 const idleMs = () => (Number(params.get("idle")) || S.settings.idle_minutes || 5) * 60 * 1000; // ?idle=Minuten überschreibt
 const simp = () => pref(current.id).simple || 0;
@@ -77,6 +77,7 @@ function visibleSongs() {
   }
   let base = tab === "set" ? S.setlist.map((i) => byId[i]).filter(Boolean) : tab === "fav" ? songs.filter((s) => isFav(s.id)) : songs;
   let r = base.filter(hit);
+  if (artistF) r = r.filter((s) => artistsOf(s).includes(artistF));
   if (tagF) r = r.filter((s) => ((S.prefs[s.id] || {}).tags || []).includes(tagF));
   if (tab !== "set") {
     if (sortBy === "artist") r = [...r].sort((a, b) => (a.artist || "~").toLowerCase().localeCompare((b.artist || "~").toLowerCase()) || a.title.localeCompare(b.title));
@@ -98,6 +99,15 @@ async function ensureDiffs() {
   renderList();
 }
 const diffLabel = (id) => (diffs && diffs[id] != null && diffs[id] < 99 ? (diffs[id] < 2.3 ? "leicht" : diffs[id] < 3.6 ? "mittel" : "schwer") : "");
+const artistsOf = (s) => (s.artist || "").split(/\s*(?:\/|,|&| und | feat\.?| ft\.?)\s*/i).map((a) => a.trim()).filter(Boolean);
+function refreshArtists() {
+  const n = new Map();
+  for (const s of songs) for (const a of artistsOf(s)) n.set(a, (n.get(a) || 0) + 1);
+  if (artistF && !n.has(artistF)) artistF = "";
+  const list = [...n].sort((a, b) => a[0].localeCompare(b[0], "de"));
+  $("artistsel").innerHTML = '<option value="">Alle Interpreten</option>' + list.map(([a, c]) => `<option value="${esc(a).replace(/"/g, "&quot;")}">${esc(a)} (${c})</option>`).join("");
+  $("artistsel").value = artistF; $("artistsel").hidden = list.length < 2;
+}
 function refreshTags() {
   const all = [...new Set(Object.values(S.prefs).flatMap((p) => p.tags || []))].sort();
   if (tagF && !all.includes(tagF)) tagF = "";
@@ -106,7 +116,7 @@ function refreshTags() {
 }
 
 function renderList() {
-  refreshTags(); $("sortsel").value = sortBy;
+  refreshTags(); refreshArtists(); $("sortsel").value = sortBy;
   const hits = visibleSongs();
   selIdx = Math.min(selIdx, Math.max(0, hits.length - 1));
   const ul = $("list");
@@ -156,6 +166,7 @@ function renderList() {
     const lh = q.length >= 3 && !(s.title + " " + s.artist).toLowerCase().includes(q.toLowerCase()) ? lyricHit(s, q.toLowerCase()) : null;
     li.querySelector(".a").textContent = lh ? `„…${lh.trim().slice(0, 70)}…“` : [s.artist, diffLabel(s.id)].filter(Boolean).join(" · ");
     li.onclick = () => openSong(s.id);
+    li.querySelector(".a").onclick = (e) => { const a = artistsOf(s)[0]; if (a) { e.stopPropagation(); artistF = a; renderList(); } };
     if (isFav(s.id)) li.insertAdjacentHTML("beforeend", '<span class="star">★</span>');
     if (tab !== "set") {
       const d = Object.assign(document.createElement("button"), { textContent: "🗑", className: "mini", title: "Aus der Bibliothek löschen" });
@@ -739,6 +750,7 @@ $("notedlg").querySelector("form").onsubmit = (e) => {
   saveState(); renderSong();
 };
 $("sortsel").onchange = (e) => { sortBy = e.target.value; localStorage.sortBy = sortBy; renderList(); };
+$("artistsel").onchange = (e) => { artistF = e.target.value; renderList(); };
 $("tagsel").onchange = (e) => { tagF = e.target.value; renderList(); };
 document.querySelectorAll(".voice").forEach((b) => (b.onclick = () => {
   const t = $("f-text"), at = t.selectionStart;
