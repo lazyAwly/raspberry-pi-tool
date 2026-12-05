@@ -4,13 +4,26 @@ const Tuner = (() => {
   const noteEl = document.getElementById("tuner-note");
   const infoEl = document.getElementById("tuner-info");
   const needle = document.getElementById("tuner-needle");
-  const strings = [...document.querySelectorAll("#tuner-strings span")];
+  const stringsBox = document.getElementById("tuner-strings");
   const lowG = document.getElementById("tuner-lowg");
-  const TARGETS = { G: 392.0, C: 261.63, E: 329.63, A: 440.0 };
+  const SETS = { // Saiten tief -> hoch (bei der Ukulele G4 C4 E4 A4, "reentrant")
+    uke: [["G", 392.0], ["C", 261.63], ["E", 329.63], ["A", 440.0]],
+    bari: [["D", 146.83], ["G", 196.0], ["B", 246.94], ["E", 329.63]],
+    guitar: [["E", 82.41], ["A", 110.0], ["D", 146.83], ["G", 196.0], ["B", 246.94], ["E", 329.63]],
+  };
+  let inst = "uke", targets = [], strings = [];
+  function build() {
+    targets = SETS[inst].map(([n, f]) => [n, inst === "uke" && n === "G" && lowG.checked ? 196.0 : f]);
+    stringsBox.innerHTML = targets.map(([n], i) => `<span data-i="${i}">${n}</span>`).join("");
+    strings = [...stringsBox.children];
+    lowG.parentElement.hidden = inst !== "uke";
+    document.getElementById("tuner-title").textContent = "Stimmgerät – " + { uke: "Ukulele", bari: "Bariton", guitar: "Gitarre" }[inst];
+  }
+  lowG.onchange = build;
   let ctx, stream, analyser, buf, raf = 0;
 
   function yin(data, sr) {
-    const N = 2048, maxLag = Math.floor(sr / 150), minLag = Math.floor(sr / 600);
+    const N = 2048, maxLag = Math.floor(sr / 70), minLag = Math.floor(sr / 600);
     const d = new Float32Array(maxLag + 1);
     for (let lag = minLag; lag <= maxLag; lag++) {
       let s = 0;
@@ -30,15 +43,9 @@ const Tuner = (() => {
   }
 
   function nearest(freq) {
-    const t = { ...TARGETS };
-    if (lowG.checked) t.G = 196.0;
-    let best = null, bestC = 1e9;
-    for (const [n, f] of Object.entries(t)) {
-      const c = 1200 * Math.log2(freq / f);
-      // Oktavfehler der Erkennung tolerieren
-      for (const k of [c, c - 1200, c + 1200]) if (Math.abs(k) < Math.abs(bestC)) { bestC = k; best = n; }
-    }
-    return { name: best, cents: bestC };
+    let best = 0, bestC = 1e9;
+    targets.forEach(([, f], i) => { const c = 1200 * Math.log2(freq / f); if (Math.abs(c) < Math.abs(bestC)) { bestC = c; best = i; } });
+    return { idx: best, name: targets[best][0], cents: bestC };
   }
 
   function loop() {
@@ -49,12 +56,12 @@ const Tuner = (() => {
     rms = Math.sqrt(rms / 2048);
     if (rms < 0.01) { noteEl.textContent = "–"; infoEl.textContent = "Zupfe eine Saite …"; needle.style.left = "50%"; strings.forEach((s) => s.className = ""); panel.classList.remove("ok"); return; }
     const f = yin(buf, ctx.sampleRate);
-    if (!f || f < 150 || f > 600) return;
-    const { name, cents } = nearest(f);
+    if (!f || f < 70 || f > 600) return;
+    const { idx, name, cents } = nearest(f);
     noteEl.textContent = name;
     const c = Math.max(-50, Math.min(50, cents));
     needle.style.left = 50 + c + "%";
-    strings.forEach((s) => s.className = s.dataset.n === name ? "on" : "");
+    strings.forEach((s, i) => s.className = i === idx ? "on" : "");
     const ok = Math.abs(cents) < 5;
     panel.classList.toggle("ok", ok);
     infoEl.textContent = ok ? "✓ gestimmt" : cents < 0 ? `${Math.round(-cents)} Cent zu tief – höher stimmen` : `${Math.round(cents)} Cent zu hoch – tiefer stimmen`;
@@ -80,12 +87,14 @@ const Tuner = (() => {
     stream?.getTracks().forEach((t) => t.stop());
     ctx?.close(); ctx = stream = null;
   }
+  build();
   return {
     get active() { return !panel.hidden; },
     toggle() {
       panel.hidden = !panel.hidden;
       if (panel.hidden) stop(); else { infoEl.textContent = "Zupfe eine Saite …"; start(); }
     },
+    setInstrument(k) { inst = k; build(); },
     close() { if (!panel.hidden) { panel.hidden = true; stop(); } },
   };
 })();

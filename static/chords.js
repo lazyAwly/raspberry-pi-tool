@@ -1,6 +1,13 @@
 // Ukulele-Akkorde (Stimmung G C E A): Griffbilder berechnen, als SVG zeichnen, Songs transponieren.
 const Chords = (() => {
-  const OPEN = [7, 0, 4, 9]; // G4 C4 E4 A4 als Halbtöne
+  // Leersaiten als Halbtöne (tief -> hoch). Ukulele G4 C4 E4 A4, Bariton D3 G3 B3 E4, Gitarre E2 A2 D3 G3 B3 E4
+  const INSTRUMENTS = {
+    uke: { name: "Ukulele", open: [7, 0, 4, 9], maxFret: 5 },
+    bari: { name: "Bariton-Ukulele", open: [2, 7, 11, 4], maxFret: 5 },
+    guitar: { name: "Gitarre", open: [4, 9, 2, 7, 11, 4], maxFret: 7 },
+  };
+  let inst = "uke";
+  const OPEN = () => INSTRUMENTS[inst].open;
   const SHARP = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
   const NAMES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "G#", "A", "Bb", "B"];
   const NAMES_FLAT = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
@@ -33,43 +40,79 @@ const Chords = (() => {
 
   // Gewohnte Standardgriffe, wo der Algorithmus einen ungewöhnlichen findet (Schlüssel: Grundton-Halbton:Typ)
   const STANDARD = { "4:": [4, 4, 4, 2], "4:m": [0, 4, 3, 2], "5:maj7": [2, 4, 1, 3], "5:M7": [2, 4, 1, 3], "8:": [5, 3, 4, 3] };
-  const cache = {};
+  // Übliche Gitarrengriffe (x = nicht gespielt), wo die Suche etwas Exotisches findet
+  const G = (t) => [...t].map((ch) => (ch === "x" ? -1 : parseInt(ch, 36)));
+  const GUITAR_STANDARD = {
+    "5:": G("133211"), "5:m": G("133111"), "11:": G("x24442"), "11:m": G("x24432"), "10:": G("x13331"),
+    "6:": G("244322"), "6:m": G("244222"), "7:": G("320033"), "7:m": G("355333"), "0:m": G("x35543"),
+    "0:add9": G("x32030"), "8:": G("466544"), "9:m7": G("x02010"), "4:m7": G("022030"),
+  };
+  let cache = {};
   function voicing(tok) {
-    if (tok in cache) return cache[tok];
+    const key = inst + tok;
+    if (key in cache) return cache[key];
     const c = parse(tok);
-    if (!c) return (cache[tok] = null);
-    if (c.root + ":" + c.q in STANDARD) return (cache[tok] = STANDARD[c.root + ":" + c.q]);
+    if (!c) return (cache[key] = null);
+    const k = c.root + ":" + c.q;
+    if (inst === "uke" && k in STANDARD) return (cache[key] = STANDARD[k]);
+    if (inst === "guitar" && k in GUITAR_STANDARD) return (cache[key] = GUITAR_STANDARD[k]);
+    if (inst === "bari") { // Bariton = Ukulele eine Quarte tiefer: gleiche Griffe, Akkord 5 Halbtöne tiefer benannt
+      const prev = inst; inst = "uke";
+      const v = voicing(transposeToken(tok, 5, false)); inst = prev;
+      return (cache[key] = v);
+    }
+    const open = OPEN(), n = open.length, maxF = INSTRUMENTS[inst].maxFret, guitar = n > 4;
     const all = intervals(c.q).map((i) => (c.root + i) % 12);
     let req = intervals(c.q);
-    if (req.length > 4) req = req.filter((i) => i !== 7); // 5. Ton weglassen
+    if (req.length > n || (guitar ? req.length > 5 : req.length > 4)) req = req.filter((i) => i !== 7); // 5. Ton weglassen
     const need = req.map((i) => (c.root + i) % 12);
+    const bassPc = c.bass != null ? c.bass : c.root;
     let best = null, bestScore = 1e9;
-    for (let a = 0; a <= 5; a++) for (let b = 0; b <= 5; b++) for (let c2 = 0; c2 <= 5; c2++) for (let d = 0; d <= 5; d++) {
-      const f = [a, b, c2, d];
-      const pcs = f.map((fr, i) => (OPEN[i] + fr) % 12);
-      if (!pcs.every((p) => all.includes(p)) || !need.every((p) => pcs.includes(p))) continue;
-      const fretted = f.filter((x) => x > 0);
-      const span = fretted.length ? Math.max(...fretted) - Math.min(...fretted) : 0;
-      if (span > 3) continue;
-      const score = Math.max(...f) * 10 + f.reduce((x, y) => x + y, 0) + span * 3 + (fretted.length > 3 ? 4 : 0);
-      if (score < bestScore) { bestScore = score; best = f; }
-    }
-    return (cache[tok] = best);
+    const f = new Array(n).fill(0);
+    const rec = (i, muting) => {
+      if (i === n) {
+        const sounding = f.map((x, k) => (x < 0 ? -1 : (open[k] + x) % 12)).filter((x) => x >= 0);
+        if (sounding.length < (guitar ? 4 : n)) return;
+        if (!sounding.every((p) => all.includes(p)) || !need.every((p) => sounding.includes(p))) return;
+        const fretted = f.filter((x) => x > 0);
+        const span = fretted.length ? Math.max(...fretted) - Math.min(...fretted) : 0;
+        if (span > 3) return;
+        let score = Math.max(...f) * 10 + f.reduce((x, y) => x + Math.max(0, y), 0) + span * 3 + (fretted.length > 3 ? 4 : 0);
+        if (guitar) {
+          score += f.filter((x) => x < 0).length * 3;
+          if (sounding[0] !== bassPc) score += 60; // Bass soll der Grundton sein
+        }
+        if (score < bestScore) { bestScore = score; best = f.slice(); }
+        return;
+      }
+      for (let x = guitar && muting ? -1 : 0; x <= maxF; x++) { f[i] = x; rec(i + 1, muting && x < 0); }
+    };
+    rec(0, true);
+    return (cache[key] = best);
   }
 
   function diagram(tok) {
     const f = voicing(tok);
-    const W = 64, H = 84, x0 = 12, x1 = 52, y0 = 24, fh = 11;
+    const n = OPEN().length;
+    const W = 64, H = 84, x0 = 12, x1 = 52, y0 = 24, fh = 11, dx = (x1 - x0) / (n - 1);
     let svg = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${tok}">`;
     svg += `<text x="${W / 2}" y="12" text-anchor="middle" class="cn">${tok}</text>`;
     if (!f) return svg + `<text x="${W / 2}" y="50" text-anchor="middle" class="cm">?</text></svg>`;
     const fretted = f.filter((x) => x > 0);
     const start = fretted.length && Math.max(...fretted) > 4 ? Math.min(...fretted) : 1;
-    for (let i = 0; i < 4; i++) { const x = x0 + (i * (x1 - x0)) / 3; svg += `<line x1="${x}" y1="${y0}" x2="${x}" y2="${y0 + fh * 5}" class="gs"/>`; }
+    for (let i = 0; i < n; i++) { const x = x0 + i * dx; svg += `<line x1="${x}" y1="${y0}" x2="${x}" y2="${y0 + fh * 5}" class="gs"/>`; }
     for (let j = 0; j <= 5; j++) svg += `<line x1="${x0}" y1="${y0 + j * fh}" x2="${x1}" y2="${y0 + j * fh}" class="${j === 0 && start === 1 ? "gn" : "gf"}"/>`;
+    // Barré: gleicher Bund auf mehreren Saiten, ab erster bis letzter Saite
+    const minF = fretted.length ? Math.min(...fretted) : 0;
+    const bar = f.map((x, i) => (x === minF ? i : -1)).filter((i) => i >= 0);
+    if (n > 4 && minF > 0 && bar.length >= 3 && bar[0] === f.findIndex((x) => x > 0)) {
+      const y = y0 + (minF - start + 0.5) * fh;
+      svg += `<line x1="${x0 + bar[0] * dx}" y1="${y}" x2="${x0 + bar[bar.length - 1] * dx}" y2="${y}" class="gb"/>`;
+    }
     f.forEach((fr, i) => {
-      const x = x0 + (i * (x1 - x0)) / 3;
-      if (fr === 0) svg += `<circle cx="${x}" cy="${y0 - 6}" r="3" class="go"/>`;
+      const x = x0 + i * dx;
+      if (fr < 0) svg += `<text x="${x}" y="${y0 - 3}" text-anchor="middle" class="cm">×</text>`;
+      else if (fr === 0) svg += `<circle cx="${x}" cy="${y0 - 6}" r="3" class="go"/>`;
       else svg += `<circle cx="${x}" cy="${y0 + (fr - start + 0.5) * fh}" r="4.2" class="gd"/>`;
     });
     if (start > 1) svg += `<text x="${x1 + 3}" y="${y0 + fh * 0.8}" class="cm">${start}</text>`;
@@ -120,7 +163,8 @@ const Chords = (() => {
     return { lines, chords };
   }
 
-  const api = { parse, voicing, diagram, isChordLine, transposeLine, analyze, NAMES };
+  function setInstrument(k) { if (k in INSTRUMENTS) { inst = k; cache = {}; } }
+  const api = { INSTRUMENTS, setInstrument, get instrument() { return inst; }, parse, voicing, diagram, isChordLine, transposeLine, analyze, NAMES };
   if (typeof module !== "undefined") module.exports = api;
   return api;
 })();

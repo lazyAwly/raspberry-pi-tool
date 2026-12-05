@@ -3,7 +3,7 @@ const params = new URLSearchParams(location.search);
 const IDLE_MS = (Number(params.get("idle")) || 5) * 60 * 1000; // ?idle=Minuten bis zum Kamin
 
 let songs = [], current = null, tab = "all", selIdx = 0, editingId = null;
-let S = { favorites: [], setlist: [], prefs: {} };
+let S = { favorites: [], setlist: [], prefs: {}, settings: { instrument: "uke" } };
 let size = Number(localStorage.size) || 28, showChords = localStorage.showChords !== "0";
 let scrolling = false, countdown = null, scrollTimer = null, lastInput = Date.now(), fireStartedAt = 0;
 
@@ -26,9 +26,17 @@ const pref = (id) => (S.prefs[id] = S.prefs[id] || {});
 const isFav = (id) => S.favorites.includes(id);
 function toggle(list, id) { const i = list.indexOf(id); i < 0 ? list.push(id) : list.splice(i, 1); saveState(); }
 
+function applyInstrument(k) {
+  S.settings.instrument = k;
+  Chords.setInstrument(k); Tuner.setInstrument(k);
+  $("instrument").value = k;
+}
+$("instrument").onchange = (e) => { applyInstrument(e.target.value); saveState(); if (current) renderSong(); };
+
 // ---------- Bibliothek ----------
 async function loadAll() {
   [songs, S] = await Promise.all([api("/api/songs"), api("/api/state")]);
+  applyInstrument(S.settings.instrument);
   const ids = new Set(songs.map((s) => s.id));
   S.favorites = S.favorites.filter((i) => ids.has(i));
   S.setlist = S.setlist.filter((i) => ids.has(i));

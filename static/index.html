@@ -11,6 +11,11 @@
   <button id="back" hidden>← Bibliothek</button>
   <h1 id="title">🎵 Ukulele</h1>
   <div id="tools">
+    <select id="instrument" title="Instrument">
+      <option value="uke">🎵 Ukulele</option>
+      <option value="bari">🎵 Bariton-Ukulele</option>
+      <option value="guitar">🎸 Gitarre</option>
+    </select>
     <button id="add">＋ Neu</button>
     <button id="btn-tuner" title="Stimmgerät">🎯 Stimmen</button>
     <button id="btn-metro" title="Metronom">⏱ Metronom</button>
@@ -76,11 +81,11 @@
 </dialog>
 
 <section id="tuner" class="panel" hidden>
-  <div class="phead"><b>Stimmgerät</b><label><input type="checkbox" id="tuner-lowg"> Low-G</label></div>
+  <div class="phead"><b id="tuner-title">Stimmgerät</b><label><input type="checkbox" id="tuner-lowg"> Low-G</label></div>
   <div id="tuner-note">–</div>
   <div id="tuner-meter"><div id="tuner-needle"></div><i></i></div>
   <div id="tuner-info">Zupfe eine Saite …</div>
-  <div id="tuner-strings"><span data-n="G">G</span><span data-n="C">C</span><span data-n="E">E</span><span data-n="A">A</span></div>
+  <div id="tuner-strings"></div>
 </section>
 
 <section id="metro" class="panel" hidden>
@@ -98,7 +103,6 @@
 <div id="fireplace" hidden>
   <video id="fire-video" loop playsinline></video>
   <p id="fire-hint" hidden>Kein Feuer-Video gefunden.<br>Lege eine .mp4 in <code>static/media/</code> (siehe README).</p>
-  <div id="fire-clock"></div>
 </div>
 
 <script src="chords.js"></script>

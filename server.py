@@ -61,7 +61,8 @@ def load_state():
         s = json.loads(STATE_FILE.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         s = {}
-    return {"favorites": s.get("favorites", []), "setlist": s.get("setlist", []), "prefs": s.get("prefs", {})}
+    return {"favorites": s.get("favorites", []), "setlist": s.get("setlist", []), "prefs": s.get("prefs", {}),
+            "settings": {"instrument": (s.get("settings") or {}).get("instrument", "uke")}}
 
 
 def clean_state(d):
@@ -75,7 +76,9 @@ def clean_state(d):
             if isinstance(v.get("speed"), int):
                 p["speed"] = max(5, min(300, v["speed"]))
             prefs[k] = p
-    return {"favorites": ids(d.get("favorites")), "setlist": ids(d.get("setlist")), "prefs": prefs}
+    inst = (d.get("settings") or {}).get("instrument")
+    return {"favorites": ids(d.get("favorites")), "setlist": ids(d.get("setlist")), "prefs": prefs,
+            "settings": {"instrument": inst if inst in ("uke", "bari", "guitar") else "uke"}}
 
 
 def save_state(s):

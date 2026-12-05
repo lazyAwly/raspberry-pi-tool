@@ -1,15 +1,16 @@
-# raspberry-pi-tool – Ukulele-Tabs, Stimmgerät & Kaminfeuer
+# raspberry-pi-tool – Ukulele-/Gitarren-Akkorde, Stimmgerät & Kaminfeuer
 
 Für einen Raspberry Pi 4 mit Monitor im Wohnzimmer. Läuft als kleine Web-App (nur Python 3 + Browser, nichts zu installieren).
 
 ## Funktionen
 
 - **Bibliothek** mit rund 55 gemeinfreien Songs (deutsche Volks- und Weihnachtslieder, englische Klassiker), Suche, **Favoriten** und **Setlist** (sortierbar, mit ◀ ▶ zum nächsten Song).
-- **Akkord-Diagramme** für Ukulele (G-C-E-A) oberhalb des Songs, Akkorde im Text farbig.
+- **Instrument wählbar**: Ukulele (G-C-E-A), Bariton-Ukulele (D-G-B-E) oder Gitarre. Akkord-Diagramme und Stimmgerät passen sich an; die Wahl wird gespeichert.
+- **Akkord-Diagramme** oberhalb des Songs, Akkorde im Text farbig.
 - **Transponieren** (♭/♯), pro Song gespeichert.
 - **Auto-Scroll**: 3-Sekunden-Countdown, Tempo einstellbar und pro Song gespeichert, stoppt am Ende. Solange er läuft, startet kein Bildschirmschoner.
-- **Stimmgerät** (Mikrofon, auch Low-G) und **Metronom** (Tap-Tempo, 2/4 bis 6/8).
-- **Kaminfeuer-Bildschirmschoner** mit echtem Video, Ton und Uhr. Startet nach 5 Minuten Leerlauf (`?idle=Minuten`), beim geöffneten Song erst nach 4-facher Zeit, nie bei Auto-Scroll/Metronom/Stimmgerät.
+- **Stimmgerät** (Mikrofon; bei der Ukulele auch Low-G) und **Metronom** (Tap-Tempo, 2/4 bis 6/8).
+- **Kaminfeuer-Bildschirmschoner** mit echtem Video und Ton. Startet nach 5 Minuten Leerlauf (`?idle=Minuten`), beim geöffneten Song erst nach 4-facher Zeit, nie bei Auto-Scroll/Metronom/Stimmgerät.
 
 ## Songs hinzufügen
 
