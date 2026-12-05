@@ -138,6 +138,7 @@ function renderList() {
   refreshTags(); refreshArtists(); $("sortsel").value = sortBy;
   const hits = visibleSongs();
   $("setprint").hidden = tab !== "set" || !hits.length;
+  $("clearf").hidden = !artistF && !tagF;
   $("selbar").hidden = !selMode; $("sel-n").textContent = `${picked.size} ausgewählt`;
   selIdx = Math.min(selIdx, Math.max(0, hits.length - 1));
   const ul = $("list");
@@ -188,7 +189,6 @@ function renderList() {
     li.querySelector(".a").textContent = lh ? `„…${lh.trim().slice(0, 70)}…“` : [s.artist, diffLabel(s.id)].filter(Boolean).join(" · ");
     li.onclick = () => (selMode ? pickSong(s.id) : openSong(s.id));
     if (selMode) { li.insertAdjacentHTML("afterbegin", `<span class="chk">${picked.has(s.id) ? "✓" : ""}</span>`); li.classList.toggle("picked", picked.has(s.id)); }
-    li.querySelector(".a").onclick = (e) => { const a = artistsOf(s)[0]; if (a) { e.stopPropagation(); artistF = a; renderList(); } };
     if (isFav(s.id)) li.insertAdjacentHTML("beforeend", '<span class="star">★</span>');
     if (!selMode && tab !== "set") {
       const d = Object.assign(document.createElement("button"), { textContent: "🗑", className: "mini", title: "Aus der Bibliothek löschen" });
@@ -894,6 +894,7 @@ document.querySelectorAll(".voice").forEach((b) => (b.onclick = () => {
   t.setRangeText(`${at && t.value[at - 1] !== "\n" ? "\n" : ""}@${b.dataset.v}\n`, at, t.selectionEnd, "end"); t.focus();
 }));
 Metronome.onChange = (v) => { if (current) { pref(current.id).bpm = v; saveState(); } };
+$("clearf").onclick = () => { artistF = ""; tagF = ""; selIdx = 0; renderList(); };
 $("random").onclick = () => { const v = visibleSongs(); const pool = v.length ? v : songs; if (pool.length) openSong(pool[Math.floor(Math.random() * pool.length)].id); };
 let listCancel = false;
 $("listimp").onclick = () => { $("l-res").innerHTML = ""; $("l-msg").textContent = ""; $("l-go").disabled = false; listCancel = false; $("listdlg").showModal(); };
