@@ -7,7 +7,7 @@ const Fireplace = (() => {
   let files = null;
 
   async function pick() {
-    if (!files) {
+    if (!files || !files.length) { // leere Liste nicht merken: neu hinzugefügte Videos werden sofort gefunden
       try { files = await (await fetch("/api/media")).json(); } catch { files = []; }
     }
     return files.length ? files[Math.floor(Math.random() * files.length)] : null;
