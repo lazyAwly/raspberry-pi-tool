@@ -97,7 +97,7 @@ const Tuner = (() => {
       panel.hidden = !panel.hidden;
       if (panel.hidden) stop(); else { infoEl.textContent = "Zupfe eine Saite …"; start(); }
     },
-    setInstrument(k) { inst = k; build(); },
+    setInstrument(k) { if (SETS[k]) { inst = k; build(); } },
     close() { if (!panel.hidden) { panel.hidden = true; stop(); } },
   };
 })();

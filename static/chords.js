@@ -8,6 +8,7 @@ const Chords = (() => {
     gdrop: { name: "Gitarre (Drop D)", open: [2, 9, 2, 7, 11, 4], midi: [38, 45, 50, 55, 59, 64], maxFret: 7 },
     gdadgad: { name: "Gitarre (DADGAD)", open: [2, 9, 2, 7, 9, 2], midi: [38, 45, 50, 55, 57, 62], maxFret: 7 },
     geb: { name: "Gitarre (Halbton tiefer)", open: [3, 8, 1, 6, 10, 3], midi: [39, 44, 49, 54, 58, 63], maxFret: 7 },
+    piano: { name: "Klavier", keys: true, open: [], midi: [], maxFret: 0 }, // "Griff" = MIDI-Noten: Bass links, Akkord rechts
   };
   let inst = "uke";
   const OPEN = () => INSTRUMENTS[inst].open;
@@ -50,6 +51,14 @@ const Chords = (() => {
     "6:": G("244322"), "6:m": G("244222"), "7:": G("320033"), "7:m": G("355333"), "0:m": G("x35543"),
     "0:add9": G("x32030"), "8:": G("466544"), "9:m7": G("x02010"), "4:m7": G("022030"),
   };
+  // Klavier: Basston (Grundton oder Slash-Bass) in der tiefen Oktave, Akkord in Grundstellung um das eingestrichene C
+  function pianoVoicing(c) {
+    let prev = -1;
+    const iv = intervals(c.q).map((i) => { while (i < prev) i += 12; prev = i; return i; });
+    let base = 55 + ((c.root - 55) % 12 + 12) % 12;
+    if (base + Math.max(...iv) > 79) base -= 12;
+    return [36 + (c.bass != null ? c.bass : c.root), ...iv.map((i) => base + i)];
+  }
   let cache = {}, custom = {};
   function setCustom(m) { custom = m || {}; cache = {}; }
   function voicing(tok) {
@@ -58,6 +67,7 @@ const Chords = (() => {
     if (custom[inst] && custom[inst][tok]) return (cache[key] = custom[inst][tok]);
     const c = parse(tok);
     if (!c) return (cache[key] = null);
+    if (inst === "piano") return (cache[key] = pianoVoicing(c));
     const k = c.root + ":" + c.q;
     if (inst === "uke" && k in STANDARD) return (cache[key] = STANDARD[k]);
     if (inst === "guitar" && k in GUITAR_STANDARD) return (cache[key] = GUITAR_STANDARD[k]);
@@ -96,8 +106,30 @@ const Chords = (() => {
     return (cache[key] = best);
   }
 
+  // Klaviatur C2 bis B5, Bass-Ton und Akkord-Töne hervorgehoben
+  function keyboard(tok, f) {
+    const LO = 36, HI = 83, WK = [0, 2, 4, 5, 7, 9, 11], kw = 4.5, kh = 34, W = 28 * kw + 2, H = 56;
+    let svg = `<svg viewBox="0 0 ${W} ${H}" width="${W * 1.15}" height="${H * 1.15}" class="kbd" role="img" aria-label="${tok}">`;
+    svg += `<text x="${W / 2}" y="12" text-anchor="middle" class="cn">${tok}</text>`;
+    if (!f) return svg + `<text x="${W / 2}" y="38" text-anchor="middle" class="cm">?</text></svg>`;
+    const bass = f[0], rh = new Set(f.slice(1));
+    let wi = 0; const xs = {};
+    for (let m = LO; m <= HI; m++) {
+      if (!WK.includes(m % 12)) continue;
+      xs[m] = 1 + wi * kw;
+      svg += `<rect x="${xs[m]}" y="18" width="${kw}" height="${kh}" class="kw${rh.has(m) ? " kh" : m === bass ? " kb" : ""}"/>`;
+      wi++;
+    }
+    for (let m = LO; m <= HI; m++) {
+      if (WK.includes(m % 12) || !(m - 1 in xs)) continue;
+      svg += `<rect x="${xs[m - 1] + kw * 0.68}" y="18" width="${kw * 0.64}" height="${kh * 0.6}" class="kk${rh.has(m) ? " kh" : m === bass ? " kb" : ""}"/>`;
+    }
+    return svg + "</svg>";
+  }
+
   function diagram(tok) {
     const f = voicing(tok);
+    if (inst === "piano") return keyboard(tok, f);
     const n = OPEN().length;
     const W = 64, H = 84, x0 = 12, x1 = 52, y0 = 24, fh = 11, dx = (x1 - x0) / (n - 1);
     let svg = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${tok}">`;
@@ -185,11 +217,11 @@ const Chords = (() => {
     if (!f) return;
     actx = actx || new (window.AudioContext || window.webkitAudioContext)();
     actx.resume();
-    const base = INSTRUMENTS[inst].midi, t0 = actx.currentTime + 0.02;
+    const piano = inst === "piano", base = INSTRUMENTS[inst].midi, t0 = actx.currentTime + 0.02;
     let i = 0;
     f.forEach((fr, s) => {
       if (fr < 0) return;
-      const hz = 440 * Math.pow(2, (base[s] + fr - 69) / 12), t = t0 + i++ * 0.045;
+      const hz = 440 * Math.pow(2, ((piano ? fr : base[s] + fr) - 69) / 12), t = t0 + i++ * (piano ? 0.012 : 0.045);
       const o = actx.createOscillator(), o2 = actx.createOscillator(), g = actx.createGain(), lp = actx.createBiquadFilter();
       o.type = "triangle"; o2.type = "sine"; o.frequency.value = hz; o2.frequency.value = hz * 2;
       lp.type = "lowpass"; lp.frequency.setValueAtTime(hz * 6, t); lp.frequency.exponentialRampToValueAtTime(hz * 1.5, t + 1.2);

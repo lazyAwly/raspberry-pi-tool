@@ -63,10 +63,10 @@ def write_song(title, artist, text, sid=None):
 
 # ---------- Zustand: Favoriten, Setlist, Einstellungen pro Song ----------
 YT_RE = re.compile(r"^https://(www\.|m\.|music\.)?(youtube\.com|youtu\.be|youtube-nocookie\.com)/[\w\-./?=&%]{3,180}$")
-INSTRUMENT_IDS = ("uke", "bari", "guitar", "gdrop", "gdadgad", "geb")
+INSTRUMENT_IDS = ("uke", "bari", "guitar", "gdrop", "gdadgad", "geb", "piano")
 HEX = re.compile(r"#[0-9a-fA-F]{6}")
 CHORD_NAME = re.compile(r"[A-G][#b]?[A-Za-z0-9+\-/#]{0,10}")
-SETTING_DEFAULTS = {"focus_auto": 1, "col_sie": "#ff9ec4", "col_er": "#8ec5ff", "video_url": "", "instrument": "uke", "idle_minutes": 5, "night_from": "", "night_to": "", "pedal": "page", "count_in": 0, "auto_next": 0, "metro_auto": 0}
+SETTING_DEFAULTS = {"focus_auto": 1, "col_sie": "#ff9ec4", "col_er": "#8ec5ff", "video_url": "", "instrument": "uke", "idle_minutes": 5, "night_from": "", "night_to": "", "pedal": "page", "count_in": 0, "auto_next": 0, "metro_auto": 0, "metro_sound": "click", "boomwhackers": 0}
 
 
 def _settings(raw):
@@ -84,9 +84,11 @@ def _settings(raw):
     for k in ("col_sie", "col_er"):
         if isinstance(raw.get(k), str) and HEX.fullmatch(raw[k]):
             out[k] = raw[k].lower()
-    for k in ("auto_next", "metro_auto", "focus_auto"):
+    for k in ("auto_next", "metro_auto", "focus_auto", "boomwhackers"):
         if raw.get(k) in (0, 1, True, False):
             out[k] = int(raw[k])
+    if raw.get("metro_sound") in ("click", "bass", "shaker"):
+        out["metro_sound"] = raw["metro_sound"]
     if raw.get("pedal") in ("page", "chord", "off"):
         out["pedal"] = raw["pedal"]
     if isinstance(raw.get("count_in"), int) and not isinstance(raw["count_in"], bool):
@@ -214,6 +216,28 @@ def _fetch(url, ua="Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 (KHTML, 
     with opener.open(req, timeout=15) as r:
         raw = r.read(MAX_BODY)
         return raw.decode(r.headers.get_content_charset() or "utf-8", errors="replace"), r.headers.get_content_type()
+
+
+CHART_COUNTRIES = ("de", "at", "ch", "us", "gb", "fr", "es", "it")
+_charts_cache = {}
+
+
+def charts(country="de"):
+    """Aktuell meistgespielte Songs (öffentlicher Apple-Music-Chart-Feed), 6 Stunden zwischengespeichert."""
+    country = country if country in CHART_COUNTRIES else "de"
+    hit = _charts_cache.get(country)
+    if hit and time.time() - hit[0] < 6 * 3600:
+        return hit[1]
+    raw, _ = _fetch(f"https://rss.applemarketingtools.com/api/v2/{country}/music/most-played/50/songs.json")
+    out = []
+    for r in (json.loads(raw).get("feed", {}).get("results") or [])[:50]:
+        t, a = str(r.get("name", "")).strip(), str(r.get("artistName", "")).strip()
+        if t and a:
+            out.append({"title": t[:120], "artist": a[:120]})
+    if not out:
+        raise ValueError("Die Chart-Liste war leer")
+    _charts_cache[country] = (time.time(), out)
+    return out
 
 
 def _from_js_store(text):
@@ -409,7 +433,39 @@ def _is_chord_line(line):
     return bool(toks) and all(CHORD_TOKEN.match(t) or t in ("|", "/", "-", "x2", "x3", "(", ")") for t in toks)
 
 
-INSTRUMENT_DE = {"uke": "Ukulele (Stimmung G-C-E-A)", "bari": "Bariton-Ukulele (D-G-B-E)", "guitar": "Gitarre"}
+INSTRUMENT_DE = {"uke": "Ukulele (Stimmung G-C-E-A)", "bari": "Bariton-Ukulele (D-G-B-E)", "guitar": "Gitarre", "piano": "Klavier (Akkordsymbole über dem Text)"}
+
+
+# Preise in US-Dollar pro 1 Mio. Token (claude-sonnet-5-5: 2 / 10); bei anderem Modell per Umgebungsvariable anpassbar
+AI_PRICE_IN = float(os.environ.get("AI_PRICE_IN", 2.0))
+AI_PRICE_OUT = float(os.environ.get("AI_PRICE_OUT", 10.0))
+USAGE_FILE = STATE_FILE.parent / "ai_usage.json"
+_usage_lock = threading.Lock()
+
+
+def ai_usage():
+    try:
+        u = json.loads(USAGE_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        u = {}
+    return {"requests": int(u.get("requests", 0)), "in": int(u.get("in", 0)), "out": int(u.get("out", 0)),
+            "usd": float(u.get("usd", 0.0)), "since": u.get("since", ""), "model": AI_MODEL,
+            "price_in": AI_PRICE_IN, "price_out": AI_PRICE_OUT}
+
+
+def _record_usage(tin, tout):
+    usd = (tin * AI_PRICE_IN + tout * AI_PRICE_OUT) / 1_000_000
+    with _usage_lock:
+        u = ai_usage()
+        u["requests"] += 1
+        u["in"] += tin
+        u["out"] += tout
+        u["usd"] = round(u["usd"] + usd, 6)
+        u["since"] = u["since"] or time.strftime("%Y-%m-%d")
+        USAGE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        USAGE_FILE.write_text(json.dumps({k: u[k] for k in ("requests", "in", "out", "usd", "since")}), encoding="utf-8")
+        total = u["usd"]
+    return {"in": tin, "out": tout, "usd": round(usd, 6), "total_usd": total}
 
 
 def _claude(system, user, max_tokens=3000):
@@ -430,7 +486,10 @@ def _claude(system, user, max_tokens=3000):
             pass
         raise OSError(f"KI-Anfrage abgelehnt ({e.code}) {detail}".strip())
     text = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text").strip("\n")
-    return text
+    u = data.get("usage") or {}
+    tin = int(u.get("input_tokens", 0) or 0) + int(u.get("cache_creation_input_tokens", 0) or 0) + int(u.get("cache_read_input_tokens", 0) or 0)
+    tout = int(u.get("output_tokens", 0) or 0)
+    return text, _record_usage(tin, tout)
 
 
 def ai_chords(title, artist, lyrics, instrument, key):
@@ -450,14 +509,14 @@ def ai_chords(title, artist, lyrics, instrument, key):
                   "(Intro, Strophe, Refrain, Bridge …), je Abschnitt eine Zeile mit den Akkorden durch Leerzeichen getrennt, evtl. '|' für Taktstriche." +
                   keyhint + " Keine Textzeilen des Liedes zitieren. Erste Zeile: 'Akkordfolge (KI-Vorschlag, bitte prüfen)'. Kein Markdown.")
         user = f"Titel: {title}\nInterpret: {artist}"
-    text = _claude(system, user)
+    text, usage = _claude(system, user)
     text = re.sub(r"^```\w*\n|\n```$", "", text).rstrip()
     if lyrics.strip():  # Sicherung: Textzeilen müssen unverändert sein
         want = [re.sub(r"\s+", " ", l).strip() for l in lyrics.splitlines() if l.strip() and not _is_chord_line(l)]
         got = [re.sub(r"\s+", " ", l).strip() for l in text.splitlines() if l.strip() and not _is_chord_line(l)]
         if want != got:
             raise ValueError("Die KI hat den Text verändert – bitte nochmal versuchen.")
-    return text
+    return text, usage
 
 
 def ai_harmony(title, artist, text):
@@ -472,7 +531,7 @@ def ai_harmony(title, artist, text):
               "(Terz oder Sext), im Refrain etwas anderes als in der Strophe, und ende Phrasen auf Grundton oder Quinte. "
               "Ausgabe: genau eine Zeile pro Textzeile im Format 'n: Hinweis', nichts sonst.")
     user = f"Titel: {title}\nInterpret: {artist}\n\n" + "\n".join(f"{n}| {lines[i]}" for n, i in enumerate(idx, 1))
-    out = _claude(system, user, 2500)
+    out, usage = _claude(system, user, 2500)
     hints = {}
     for m in re.finditer(r"^\s*(\d+)\s*[:.)]\s*(.{2,80})$", out, re.M):
         hints[int(m.group(1))] = m.group(2).strip()
@@ -483,7 +542,7 @@ def ai_harmony(title, artist, text):
         res.append(l)
         if i in pos and pos[i] in hints:
             res.append("~ " + hints[pos[i]])
-    return "\n".join(res)
+    return "\n".join(res), usage
 
 
 # ---------- Sicherung, Update, Listen-Import ----------
@@ -506,6 +565,82 @@ def bundled_unedited():
         if SLUG.fullmatch(p.stem) and p.is_file() and hashlib.sha256(p.read_bytes()).hexdigest() == h:
             out.append(p)
     return out
+
+
+TRASH = STATE_FILE.parent / "trash"
+BACKUPS = STATE_FILE.parent / "backups"
+TRASH_DAYS = 14
+BACKUP_KEEP = 7
+BACKUP_NAME = re.compile(r"ukulele-\d{4}-\d{2}-\d{2}\.zip")
+
+
+def trash_song(p):
+    """Verschiebt einen Song in den Papierkorb (statt ihn zu löschen) und räumt alte Einträge auf."""
+    TRASH.mkdir(parents=True, exist_ok=True)
+    key = f"{p.stem}__{int(time.time())}"
+    shutil.move(str(p), str(TRASH / f"{key}.txt"))
+    cutoff = time.time() - TRASH_DAYS * 86400
+    for q in TRASH.glob("*.txt"):
+        try:
+            if q.stat().st_mtime < cutoff:
+                q.unlink()
+        except OSError:
+            pass
+    return key
+
+
+def trash_list():
+    out = []
+    for q in sorted(TRASH.glob("*__*.txt"), key=lambda x: -x.stat().st_mtime) if TRASH.is_dir() else []:
+        sid, _, ts = q.stem.rpartition("__")
+        if SLUG.fullmatch(sid) and ts.isdigit():
+            info = parse_song(q)
+            out.append({"key": q.stem, "title": info["title"], "artist": info["artist"], "deleted": int(ts)})
+    return out
+
+
+def trash_restore(key):
+    q = TRASH / f"{key}.txt"
+    sid, _, ts = key.rpartition("__")
+    if not (SLUG.fullmatch(sid) and ts.isdigit() and q.is_file()):
+        raise ValueError("Eintrag nicht gefunden")
+    dest, n = SONGS / f"{sid}.txt", 2
+    while dest.exists():
+        dest = SONGS / f"{sid}-{n}.txt"
+        n += 1
+    shutil.move(str(q), str(dest))
+    return dest.stem
+
+
+def backup_list():
+    out = []
+    for q in sorted(BACKUPS.glob("ukulele-*.zip"), reverse=True) if BACKUPS.is_dir() else []:
+        if BACKUP_NAME.fullmatch(q.name):
+            out.append({"name": q.name, "size": q.stat().st_size})
+    return out
+
+
+def backup_now(force=False):
+    """Legt die Tagessicherung an (höchstens eine pro Tag) und behält die letzten BACKUP_KEEP."""
+    BACKUPS.mkdir(parents=True, exist_ok=True)
+    f = BACKUPS / f"ukulele-{time.strftime('%Y-%m-%d')}.zip"
+    if force or not f.exists():
+        tmp = f.with_suffix(".tmp")
+        tmp.write_bytes(make_backup())
+        tmp.replace(f)
+    for old in sorted(BACKUPS.glob("ukulele-*.zip"), reverse=True)[BACKUP_KEEP:]:
+        old.unlink(missing_ok=True)
+    return f.name
+
+
+def _backup_loop():
+    while True:
+        try:
+            if time.localtime().tm_hour >= 3 and any(SONGS.glob("*.txt")):
+                backup_now()
+        except OSError:
+            pass
+        time.sleep(1800)
 
 
 def make_backup():
@@ -686,6 +821,30 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(load_state())
         if path == "/api/config":
             return self._json({"ai": bool(ai_key()), "model": AI_MODEL})
+        if path == "/api/charts":
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            try:
+                return self._json(charts((qs.get("country") or ["de"])[0]))
+            except (OSError, ValueError) as e:
+                return self._json({"error": f"Charts nicht erreichbar: {e}"}, 502)
+        if path == "/api/trash":
+            return self._json(trash_list())
+        if path == "/api/backups":
+            return self._json(backup_list())
+        if path.startswith("/api/backups/") and BACKUP_NAME.fullmatch(path[len("/api/backups/"):]):
+            f = BACKUPS / path[len("/api/backups/"):]
+            if f.is_file():
+                data = f.read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/zip")
+                self.send_header("Content-Disposition", f'attachment; filename="{f.name}"')
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+            return self._json({"error": "nicht gefunden"}, 404)
+        if path == "/api/ai-usage":
+            return self._json(ai_usage())
         if path == "/api/backup":
             data = make_backup()
             self.send_response(200)
@@ -758,8 +917,21 @@ class Handler(SimpleHTTPRequestHandler):
             if self.path == "/api/bundled-delete":
                 ps = bundled_unedited()
                 for p in ps:
-                    p.unlink()
+                    trash_song(p)
                 return self._json({"deleted": len(ps)})
+            if self.path == "/api/trash-restore":
+                return self._json({"id": trash_restore(str(d.get("key", "")))})
+            if self.path == "/api/trash-empty":
+                for q in TRASH.glob("*.txt") if TRASH.is_dir() else []:
+                    q.unlink(missing_ok=True)
+                return self._json({"ok": True})
+            if self.path == "/api/backup-now":
+                return self._json({"name": backup_now(True), "list": backup_list()})
+            if self.path == "/api/backup-restore":
+                name = str(d.get("name", ""))
+                if not BACKUP_NAME.fullmatch(name) or not (BACKUPS / name).is_file():
+                    raise ValueError("Sicherung nicht gefunden")
+                return self._json({"songs": restore_backup((BACKUPS / name).read_bytes())})
             if self.path == "/api/update":
                 request_update()
                 return self._json({"ok": True})
@@ -783,11 +955,15 @@ class Handler(SimpleHTTPRequestHandler):
                 save_config(c)
                 return self._json({"ai": bool(ai_key())})
             if self.path == "/api/ai-harmony":
-                return self._json({"text": ai_harmony(str(d.get("title", ""))[:200], str(d.get("artist", ""))[:200], str(d.get("text", ""))[:20000])})
+                text, usage = ai_harmony(str(d.get("title", ""))[:200], str(d.get("artist", ""))[:200], str(d.get("text", ""))[:20000])
+                return self._json({"text": text, "usage": usage})
             if self.path == "/api/ai-chords":
-                text = ai_chords(str(d.get("title", ""))[:200], str(d.get("artist", ""))[:200], str(d.get("text", ""))[:20000],
-                                 str(d.get("instrument", "uke")), str(d.get("key", ""))[:10])
-                return self._json({"text": text})
+                text, usage = ai_chords(str(d.get("title", ""))[:200], str(d.get("artist", ""))[:200], str(d.get("text", ""))[:20000],
+                                        str(d.get("instrument", "uke")), str(d.get("key", ""))[:10])
+                return self._json({"text": text, "usage": usage})
+            if self.path == "/api/ai-usage-reset":
+                USAGE_FILE.unlink(missing_ok=True)
+                return self._json(ai_usage())
         except (ValueError, KeyError, TypeError) as e:
             return self._json({"error": str(e) or "ungültige Anfrage"}, 400)
         except (urllib.error.URLError, OSError) as e:
@@ -808,8 +984,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json({"error": "nicht gefunden"}, 404)
         p = self._song_path(self.path[len("/api/songs/"):])
         if p and p.exists():
-            p.unlink()
-            return self._json({"ok": True})
+            return self._json({"ok": True, "key": trash_song(p)})
         return self._json({"error": "nicht gefunden"}, 404)
 
     def log_message(self, fmt, *args):
@@ -819,6 +994,7 @@ class Handler(SimpleHTTPRequestHandler):
 def main():
     port = int(sys.argv[1]) if len(sys.argv) > 1 else int(os.environ.get("PORT", 8080))
     SONGS.mkdir(parents=True, exist_ok=True)
+    threading.Thread(target=_backup_loop, daemon=True).start()
     print(f"Läuft auf http://0.0.0.0:{port}")
     ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
 

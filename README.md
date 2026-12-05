@@ -17,6 +17,19 @@ Für einen Raspberry Pi 4 mit Monitor im Wohnzimmer. Läuft als kleine Web-App (
 - **Websuche**: Im Suchfeld einen Titel eingeben und „🌐 Im Web nach … suchen" antippen (oder Enter, wenn lokal nichts gefunden wird). Der Pi fragt DuckDuckGo bzw. Bing und zeigt Treffer, Akkord-Seiten (★) zuerst. Ein Treffer wird geladen und im „Neu"-Dialog zum Prüfen angezeigt. Ultimate-Guitar-Seiten werden vollständig ausgelesen, bei anderen Seiten hängt das Ergebnis davon ab, wie sie aufgebaut sind. Die Suchseiten können ihr Format ändern, dann muss der Parser nachgezogen werden.
 - **🤖 Akkorde mit KI** (im „Neu"-Dialog): Mit eingefügtem Liedtext setzt die KI Akkorde über die Zeilen. Der Text wird dabei geprüft und darf nicht verändert werden. Ohne Text liefert sie nur die typische Akkordfolge, ohne Liedtext. Dafür unter ⚙ einen Anthropic-API-Schlüssel eintragen (wird nur auf dem Pi gespeichert). KI-Ergebnisse bitte beim Spielen prüfen.
 
+## Neu: KI-Kosten, Klavier, Beliebte Songs, Sicherheit
+
+- **KI-Kosten:** Nach jeder KI-Aktion (Akkorde erzeugen, Zweite Stimme) steht die Anfrage mit Token und Preis in einer Einblendung. ⚙ Einstellungen → KI zeigt die Summe seit Beginn (zurücksetzbar). Preise: Sonnet 5.5 mit 2 $ / 10 $ je 1 Mio. Token (Eingabe / Ausgabe); bei anderem Modell per `AI_MODEL`, `AI_PRICE_IN`, `AI_PRICE_OUT` anpassen. Es ist eine Schätzung, maßgeblich ist die Anthropic-Rechnung.
+- **Wo ist die KI?** Schlüssel: ⚙ → KI. Akkorde: „＋ Neu“ / ✎ Bearbeiten → „🤖 Akkorde mit KI erzeugen“. Zweite Stimme: im Song „⋯ Mehr → Üben → 🎶 Zweite Stimme“.
+- **Klavier** als Instrument (Auswahl oben): Akkorde als Klaviatur (Bass links, Akkord rechts), Antippen spielt ihn an. Kapo, Griffe-Editor, Stimmgerät und Schlagmuster entfallen.
+- **🔥 Beliebte Songs** (✨ Entdecken): aktuelle Charts (Apple Music, Land wählbar) und eine Liste beliebter Songs aller Zeiten. Antippen, „Ausgewählte holen“, die Akkorde werden im Internet gesucht.
+- **Papierkorb:** Gelöschte Songs liegen 14 Tage im Papierkorb (⚙ → Bibliothek), direkt nach dem Löschen gibt es „Rückgängig“.
+- **Nachtsicherung:** Ab 3 Uhr legt der Pi täglich eine Sicherung an (`data/backups/`, die letzten 7), in ⚙ → Sicherung und Update ladbar und einspielbar.
+- **Kiosk-Stabilität:** Der Browser startet nach einem Absturz automatisch neu, die Seite lädt nachts gegen 4 Uhr neu.
+- **🎨 Boomwhacker-Farben:** Im Song unter „⋯ Mehr → Ansicht → 🎨 Boomwhacker“ erscheinen über jedem Akkord und in den Griffbildern farbige Punkte für seine Töne (C rot, D orange, E gelb, F grün, G türkis, A blau, H lila, Halbtöne schwarz).
+- **Metronom-Klang:** Klick, Bass + Tick oder Shaker (⚙ → Spielen).
+- **Mehrere Songs auswählen:** ✨ Entdecken → ☑ Auswählen (Setlist, Favorit, Löschen). **Setlist drucken** im Tab Setlist. Im Editor hängt „＋ Von Link anhängen“ Text einer zweiten Seite an.
+
 ## Songs hinzufügen
 
 Über **＋ Neu** (geht auch vom Handy: `http://<pi-ip>:8080` im selben WLAN):

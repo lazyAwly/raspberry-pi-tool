@@ -15,6 +15,7 @@
     <select id="instrument" title="Instrument">
       <optgroup label="Ukulele"><option value="uke">Ukulele</option><option value="bari">Bariton-Ukulele</option></optgroup>
       <optgroup label="Gitarre"><option value="guitar">Gitarre</option><option value="gdrop">Gitarre (Drop D)</option><option value="gdadgad">Gitarre (DADGAD)</option><option value="geb">Gitarre (Halbton tiefer)</option></optgroup>
+      <optgroup label="Klavier"><option value="piano">Klavier</option></optgroup>
     </select>
     <button id="add" title="Neuen Song hinzufügen">Neu</button>
     <button id="btn-tuner" class="ic" title="Stimmgerät">🎯</button>
@@ -44,7 +45,7 @@
 </nav>
 <div id="morepanel" hidden>
   <div class="mrow2"><span class="ml">Kapo</span><div class="seg"><button id="capodn">−</button><span id="capo" class="val">0</span><button id="capoup">＋</button></div><button id="easy" title="Schlägt Kapo und Tonart mit den einfachsten Griffen vor">💡 Einfachste Griffe</button><button id="simple" title="Schwere Akkorde vereinfachen">🪶 Einfach</button></div>
-  <div class="mrow2"><span class="ml">Ansicht</span><button id="chords" class="on">🎼 Akkorde</button><button id="bigbtn" title="Große Akkord-Ansicht (B)">🔎 Groß</button><button id="pagebtn" title="Seitenweise (P)">📄 Seiten</button><button id="focusbtn" title="Leisten ausblenden (F)">🎬 Fokus</button><div class="seg"><button id="smaller">A−</button><button id="bigger">A+</button><button id="fitbtn" title="Schrift so wählen, dass die breiteste Zeile passt">↔ Passend</button></div></div>
+  <div class="mrow2"><span class="ml">Ansicht</span><button id="chords" class="on">🎼 Akkorde</button><button id="bwbtn" title="Boomwhacker-Farben der Akkordtöne anzeigen">🎨 Boomwhacker</button><button id="bigbtn" title="Große Akkord-Ansicht (B)">🔎 Groß</button><button id="pagebtn" title="Seitenweise (P)">📄 Seiten</button><button id="focusbtn" title="Leisten ausblenden (F)">🎬 Fokus</button><div class="seg"><button id="smaller">A−</button><button id="bigger">A+</button><button id="fitbtn" title="Schrift so wählen, dass die breiteste Zeile passt">↔ Passend</button></div></div>
   <div class="mrow2"><span class="ml">Üben</span><button id="trainbtn">🏋 Akkordwechsel</button><button id="chfix">✎ Griffe anpassen</button><button id="harmbtn">🎶 Zweite Stimme</button></div>
   <div class="mrow2" id="secrow" hidden><span class="ml">Springen</span><div id="secs"></div></div>
   <div class="mrow2"><span class="ml">Song</span><button id="setl" title="Zur Setlist hinzufügen">＋ Setlist</button><button id="notebtn" title="Notiz, Stichworte, Schlagmuster">📝 Notiz</button><button id="edit">✎ Bearbeiten</button><button id="printbtn" title="Song drucken">🖨 Drucken</button><button id="delsong" class="danger" title="Song aus der Bibliothek löschen">🗑 Löschen</button></div>
@@ -53,6 +54,8 @@
 <div id="notebar" hidden></div>
 <div id="strumbar" hidden></div>
 <div id="toast" hidden></div>
+<div id="note" hidden><span id="note-t"></span><button id="note-b" hidden></button></div>
+<div id="selbar" hidden><b id="sel-n"></b><button id="sel-set">Zur Setlist</button><button id="sel-fav">★ Favorit</button><button id="sel-del" class="danger">Löschen</button><button id="sel-x">Fertig</button></div>
 <div id="fpill" hidden><button id="fp-play">⏸</button><button id="fp-slow">−</button><span id="fp-speed" class="val"></span><button id="fp-fast">＋</button><button id="fp-exit" title="Leisten wieder einblenden">✕</button></div>
 
 <main id="library">
@@ -70,18 +73,22 @@
     <select id="artistsel" title="Nach Interpret filtern"></select>
     <select id="tagsel" title="Nach Stichwort filtern"></select>
     <button id="discover">✨ Entdecken</button>
+    <button id="setprint" hidden title="Setlist als Liste ausdrucken">🖨 Setlist drucken</button>
     <span id="count"></span>
   </div>
   <div id="discmenu" hidden>
     <button id="random" title="Zufälliger Song aus der Liste">🎲 Zufälliger Song</button>
     <button id="themebtn" title="Songs nach Thema wie Weihnachten oder Geburtstag holen">🎄 Themen (Weihnachten, Geburtstag …)</button>
     <button id="listimp" title="Mehrere Songs per Namensliste holen">📋 Liste importieren</button>
+    <button id="popbtn" title="Aktuelle Charts und beliebte Songs aller Zeiten zum Hinzufügen">🔥 Beliebte Songs</button>
+    <button id="selmode" title="Mehrere Songs markieren: zur Setlist, Favorit oder löschen">☑ Auswählen</button>
   </div>
   <ul id="list"></ul>
 </main>
 
 <div id="prog" hidden><i></i></div>
 <div id="printtitle"></div>
+<div id="setprintarea"></div>
 <main id="viewer" hidden><pre id="tab"></pre><div id="end">— Ende —</div></main>
 <div id="pageinfo" hidden></div>
 <section id="bigview" hidden>
@@ -95,6 +102,7 @@
     <div class="import">
       <input id="f-url" type="url" placeholder="Link zu einer Seite mit Akkorden/Tabs …">
       <button type="button" id="f-load">Von Link laden</button>
+      <button type="button" id="f-append" title="Text von einem Link unten an den vorhandenen Text anhängen, z. B. wenn ein Song auf zwei Seiten verteilt ist">＋ Von Link anhängen</button>
     </div>
     <div class="import">
       <label class="filebtn">📁 Datei(en) wählen (.txt, .cho, .pro)<input id="f-file" type="file" accept=".txt,.cho,.crd,.chopro,.pro,.chordpro,text/plain" multiple hidden></label>
@@ -123,7 +131,7 @@
       <label>Darstellung</label>
       <select id="s-theme"><option value="dark">Dunkel</option><option value="light">Hell</option><option value="auto">Automatisch (Tag/Nacht)</option></select>
       <label>Instrument</label>
-      <select id="s-inst"><optgroup label="Ukulele"><option value="uke">Ukulele</option><option value="bari">Bariton-Ukulele</option></optgroup><optgroup label="Gitarre"><option value="guitar">Gitarre</option><option value="gdrop">Gitarre (Drop D)</option><option value="gdadgad">Gitarre (DADGAD)</option><option value="geb">Gitarre (Halbton tiefer)</option></optgroup></select>
+      <select id="s-inst"><optgroup label="Ukulele"><option value="uke">Ukulele</option><option value="bari">Bariton-Ukulele</option></optgroup><optgroup label="Gitarre"><option value="guitar">Gitarre</option><option value="gdrop">Gitarre (Drop D)</option><option value="gdadgad">Gitarre (DADGAD)</option><option value="geb">Gitarre (Halbton tiefer)</option></optgroup><optgroup label="Klavier"><option value="piano">Klavier</option></optgroup></select>
       <label>Leisten beim Auto-Scroll ausblenden</label>
       <select id="s-focus"><option value="1">Ja (Tippen blendet ein)</option><option value="0">Nein</option></select>
       <label>Duett-Farben (Sie / Er)</label>
@@ -138,6 +146,8 @@
       <select id="s-next"><option value="0">Aus</option><option value="1">Ein (5 Sek. Pause)</option></select>
       <label>Metronom mit Auto-Scroll starten</label>
       <select id="s-metroauto"><option value="0">Aus</option><option value="1">Ein</option></select>
+      <label>Metronom-Klang (Mitspiel-Begleitung)</label>
+      <select id="s-msound"><option value="click">Klick</option><option value="bass">Bass und Tick (wie Bassdrum)</option><option value="shaker">Shaker</option></select>
     </div></details>
     <details><summary>Kamin und Nacht</summary><div class="grid2">
       <label>Kamin nach (Minuten ohne Eingabe)</label>
@@ -156,14 +166,22 @@
       <p class="msg">Zum Akkorde-Erzeugen wird ein Anthropic-API-Schlüssel gebraucht (console.anthropic.com). Er bleibt nur auf diesem Pi und wird nie wieder angezeigt. Pro Song fallen wenige Cent an.</p>
       <input id="s-key" type="password" placeholder="API-Schlüssel (sk-ant-…)" autocomplete="off">
       <div class="row"><button type="button" id="s-remove" class="danger">Schlüssel löschen</button></div>
+      <p class="msg">Nach jeder KI-Aktion zeigt das Tool die Kosten dieser Anfrage. Preis: <span id="s-price"></span> (Schätzung, maßgeblich ist deine Rechnung bei Anthropic).</p>
+      <p id="s-usage" class="msg"></p>
+      <div class="row"><button type="button" id="s-usage-reset">Zähler zurücksetzen</button></div>
     </details>
     <details><summary>Bibliothek</summary>
       <p class="msg">Die mitgelieferten Beispiel-Songs (teils nur eine Strophe) kannst du auf einmal entfernen. Songs, die du selbst angelegt oder bearbeitet hast, bleiben erhalten. Gelöschte Songs kommen bei Updates nicht wieder.</p>
       <div class="row"><button type="button" id="s-bundled" class="danger">Beispiel-Songs entfernen</button></div>
+      <p class="msg">Gelöschte Songs liegen 14 Tage im Papierkorb.</p>
+      <ul id="s-trash" class="mini-list"></ul>
     </details>
     <details><summary>Sicherung und Update</summary>
       <div class="row"><a id="s-backup" href="/api/backup" download class="btnlink">⬇ Sicherung herunterladen</a>
         <label class="filebtn">⬆ Sicherung einspielen<input id="s-restore" type="file" accept=".zip" hidden></label></div>
+      <p class="msg">Jede Nacht (ab 3 Uhr) legt der Pi automatisch eine Sicherung an, die letzten 7 bleiben erhalten.</p>
+      <div class="row"><button type="button" id="s-bak-now">Jetzt sichern</button></div>
+      <ul id="s-baks" class="mini-list"></ul>
       <p id="s-ver" class="msg"></p>
       <div class="row"><button type="button" id="s-check">Nach Update suchen</button><button type="button" id="s-update" disabled>⟳ Jetzt aktualisieren</button></div>
     </details>
@@ -182,6 +200,15 @@
   <ul id="l-res"></ul>
   <p id="l-msg" class="msg"></p>
   <div class="row"><span class="sp"></span><button id="l-close">Schließen</button><button id="l-go" class="on">Start</button></div>
+</dialog>
+
+<dialog id="popdlg">
+  <h2>Beliebte Songs</h2>
+  <div class="seg tabseg"><button id="pop-t-now" class="on">🔥 Aktuell (Charts)</button><button id="pop-t-all">⭐ Beliebt (alle Zeiten)</button></div>
+  <div id="pop-ctry" class="row"><label>Charts aus</label><select id="pop-c"><option value="de">Deutschland</option><option value="at">Österreich</option><option value="ch">Schweiz</option><option value="us">USA</option><option value="gb">Großbritannien</option><option value="fr">Frankreich</option><option value="es">Spanien</option><option value="it">Italien</option></select></div>
+  <p id="pop-msg" class="msg"></p>
+  <ul id="pop-list"></ul>
+  <div class="row"><span id="pop-n" class="msg"></span><span class="sp"></span><button id="pop-close">Schließen</button><button id="pop-go" class="on">Ausgewählte holen</button></div>
 </dialog>
 
 <dialog id="themedlg">

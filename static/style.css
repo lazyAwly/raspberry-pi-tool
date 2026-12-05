@@ -21,6 +21,7 @@ nav#songbar { display:flex; flex-wrap:wrap; gap:.4rem .9rem; padding:.4rem 1rem;
 #chordstrip .cm { fill:var(--muted); font:10px system-ui; }
 .gs { stroke:var(--grid2); stroke-width:1; } .gf { stroke:var(--grid); stroke-width:1; } .gn { stroke:var(--fg); stroke-width:2.5; }
 .gb { stroke:var(--accent); stroke-width:7; stroke-linecap:round; opacity:.9; }
+.kw { fill:#f4f4f6; stroke:#8a8a90; stroke-width:.5; } .kk { fill:#222; } .kw.kh, .kk.kh { fill:var(--accent); } .kw.kb, .kk.kb { fill:var(--muted); }
 .gd { fill:var(--accent); } .go { fill:none; stroke:var(--fg); stroke-width:1.3; }
 main { flex:1; padding:1rem; overflow:auto; }
 #search { width:100%; padding:.9rem 1rem; font-size:1.4rem; border-radius:.6rem; border:1px solid var(--line); background:var(--card); color:var(--fg); }
@@ -271,3 +272,38 @@ body.insong #add, body.insong #instrument { display:none; }
   #end { display:none; }
 }
 svg circle.d { fill:currentColor; stroke:none; }
+
+/* Hinweise, Mehrfachauswahl, Setlist-Druck, Listen in den Einstellungen */
+#note { position:fixed; left:50%; bottom:5.2rem; transform:translateX(-50%); z-index:71; display:flex; gap:.8rem; align-items:center; max-width:90vw; background:var(--glass); color:var(--fg); -webkit-backdrop-filter:blur(22px); backdrop-filter:blur(22px); border:1px solid var(--line); border-radius:1rem; padding:.7rem 1.1rem; font-size:1.05rem; box-shadow:0 8px 30px var(--shade); }
+#note:not([hidden]) { animation:fadeUp .2s ease; }
+#note button { background:var(--accent); color:#000; border:0; border-radius:.6rem; padding:.35rem .8rem; font:inherit; font-weight:600; cursor:pointer; }
+#selbar { position:fixed; left:0; right:0; bottom:0; z-index:72; display:flex; gap:.6rem; align-items:center; padding:.8rem 1.2rem; background:var(--glass); -webkit-backdrop-filter:blur(22px); backdrop-filter:blur(22px); border-top:1px solid var(--line); }
+#selbar b { margin-right:auto; }
+#list li .chk { width:1.5rem; height:1.5rem; border-radius:50%; border:2px solid var(--muted); flex:none; margin-left:.4rem; display:grid; place-items:center; font-size:.95rem; color:#000; }
+#list li.picked .chk { background:var(--accent); border-color:var(--accent); }
+#list li.picked { outline:2px solid var(--accent); outline-offset:-2px; }
+.mini-list { list-style:none; margin:.4rem 0 0; padding:0; display:grid; gap:.3rem; }
+.mini-list li { display:flex; gap:.6rem; align-items:center; font-size:.95rem; }
+.mini-list li span { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#setprintarea { display:none; }
+@media print {
+  body.print-set #setprintarea { display:block !important; color:#000; font:12pt Inter,sans-serif; }
+  body.print-set #setprintarea h1 { font:700 20pt Inter,sans-serif; margin:0 0 10pt; }
+  body.print-set #setprintarea ol { padding-left:1.4em; } body.print-set #setprintarea li { margin:.35em 0; } body.print-set #setprintarea small { color:#555; }
+  body.print-set #viewer, body.print-set #printtitle, body.print-set main, body.print-set header { display:none !important; }
+}
+.msg { white-space:pre-line; }
+
+#pop-list { list-style:none; margin:.6rem 0; padding:0; max-height:50vh; overflow:auto; display:grid; gap:.3rem; }
+#pop-list li { display:grid; grid-template-columns:auto 1fr; column-gap:.7rem; align-items:center; padding:.5rem .7rem; border-radius:.8rem; background:var(--card); cursor:pointer; }
+#pop-list li .chk { grid-row:1 / 3; width:1.4rem; height:1.4rem; border-radius:50%; border:2px solid var(--muted); }
+#pop-list li.picked .chk { background:var(--accent); border-color:var(--accent); }
+#pop-list li.have { opacity:.5; cursor:default; }
+#pop-list .t { font-weight:600; } #pop-list .h { color:var(--muted); font-size:.9rem; }
+#pop-ctry { align-items:center; gap:.6rem; }
+
+/* Boomwhacker-Punkte über den Akkorden im Text */
+#tab .c { position:relative; }
+#tab .c .bw { position:absolute; left:0; top:-.32em; display:flex; gap:2px; pointer-events:none; }
+#tab .c .bw b { width:.42em; height:.42em; border-radius:50%; border:1px solid rgba(128,128,128,.6); }
+body.bw #tab { line-height:1.75; }

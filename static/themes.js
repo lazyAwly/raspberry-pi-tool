@@ -32,3 +32,25 @@ const THEMES = [
     "Udo Jürgens - Merci Cherie", "Reinhard Mey - Über den Wolken", "Nena - 99 Luftballons", "Die Toten Hosen - Tage wie diese", "Herbert Grönemeyer - Männer",
     "Peter Fox - Alles neu", "Andreas Bourani - Hey", "Silbermond - Das Beste", "Revolverheld - Halt dich an mir fest", "Wise Guys - Jetzt ist Sommer", "Hannes Wader - Heute hier morgen dort", "Rio Reiser - Junimond"] },
 ];
+
+// Beliebte Songs aller Zeiten (gut mit Ukulele/Gitarre zu spielen), "Interpret - Titel"
+const POPULAR = [
+  "Israel Kamakawiwo'ole - Somewhere Over the Rainbow", "Ed Sheeran - Perfect", "Ed Sheeran - Shape of You", "Ed Sheeran - Thinking Out Loud",
+  "Eric Clapton - Wonderful Tonight", "Eric Clapton - Tears in Heaven", "Bob Marley - Three Little Birds", "Bob Marley - No Woman No Cry",
+  "Bob Marley - Redemption Song", "Bob Marley - One Love", "The Beatles - Let It Be", "The Beatles - Hey Jude", "The Beatles - Yesterday",
+  "The Beatles - Here Comes the Sun", "The Beatles - Love Me Do", "Oasis - Wonderwall", "Oasis - Don't Look Back in Anger",
+  "Bill Withers - Lean on Me", "Bill Withers - Ain't No Sunshine", "Ben E. King - Stand by Me", "Elvis Presley - Can't Help Falling in Love",
+  "John Denver - Take Me Home, Country Roads", "Jason Mraz - I'm Yours", "Jason Mraz - I Won't Give Up", "Train - Hey Soul Sister",
+  "Leonard Cohen - Hallelujah", "Johnny Cash - Ring of Fire", "Johnny Cash - Hurt", "Simon & Garfunkel - The Sound of Silence",
+  "Simon & Garfunkel - Mrs. Robinson", "Bob Dylan - Knockin' on Heaven's Door", "Queen - Don't Stop Me Now", "Queen - Love of My Life",
+  "Coldplay - Yellow", "Coldplay - Viva la Vida", "Coldplay - Fix You", "Adele - Someone Like You", "Adele - Make You Feel My Love",
+  "Lukas Graham - 7 Years", "Passenger - Let Her Go", "The Lumineers - Ho Hey", "Mumford & Sons - I Will Wait", "Green Day - Good Riddance",
+  "Foo Fighters - Everlong", "Nirvana - About a Girl", "Radiohead - Creep", "Fleetwood Mac - Dreams", "Fleetwood Mac - Landslide",
+  "Tracy Chapman - Fast Car", "Cat Stevens - Wild World", "Cat Stevens - Father and Son", "Joe Cocker - You Are So Beautiful",
+  "Journey - Don't Stop Believin'", "Toto - Africa", "Wham! - Last Christmas", "ABBA - Dancing Queen", "ABBA - Mamma Mia",
+  "Peter Fox - Alles neu", "Die Ärzte - Zu spät", "Die Toten Hosen - Tage wie diese", "Herbert Grönemeyer - Mensch",
+  "Wolfgang Ambros - Schifoan", "Reinhard Mey - Über den Wolken", "Udo Jürgens - Aber bitte mit Sahne", "Rio Reiser - Junimond",
+  "Wir sind Helden - Nur ein Wort", "Revolverheld - Halt dich an mir fest", "Silbermond - Das Beste", "Andreas Bourani - Auf uns",
+  "Wincent Weiss - Feuerwerk", "Mark Forster - Au revoir", "Cro - Easy", "Sportfreunde Stiller - 54, 74, 90, 2010",
+  "Rainhard Fendrich - I am from Austria", "Nena - 99 Luftballons", "Falco - Rock Me Amadeus", "Hubert von Goisern - Weit weit weg",
+]

@@ -2,7 +2,8 @@ const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 
 let songs = [], current = null, tab = "all", selIdx = 0, editingId = null;
-let S = { favorites: [], setlist: [], prefs: {}, chords: {}, settings: { focus_auto: 1, col_sie: "#ff9ec4", col_er: "#8ec5ff", auto_next: 0, metro_auto: 0, video_url: "", instrument: "uke", idle_minutes: 5, night_from: "", night_to: "", pedal: "page", count_in: 0 } };
+let S = { favorites: [], setlist: [], prefs: {}, chords: {}, settings: { focus_auto: 1, col_sie: "#ff9ec4", col_er: "#8ec5ff", auto_next: 0, metro_auto: 0, video_url: "", instrument: "uke", idle_minutes: 5, night_from: "", night_to: "", pedal: "page", count_in: 0, metro_sound: "click", boomwhackers: 0 } };
+let selMode = false, picked = new Set();
 let artistF = "", sortBy = localStorage.sortBy || "title", tagF = "", diffs = null, nextTimer = null, metroByScroll = false, curSpans = [], curIdx = -1;
 let paged = localStorage.paged === "1", page = 0, big = false, bigSeq = [], bigIdx = 0;
 const idleMs = () => (Number(params.get("idle")) || S.settings.idle_minutes || 5) * 60 * 1000; // ?idle=Minuten überschreibt
@@ -28,6 +29,22 @@ async function api(path, opts) {
   if (!r.ok) throw new Error(j.error || r.status);
   return j;
 }
+// Kurze Hinweis-Einblendung unten, optional mit Knopf (z. B. „Rückgängig“)
+let noteT = null;
+function notify(text, label, fn, ms = 6000) {
+  $("note-t").textContent = text;
+  const b = $("note-b"); b.hidden = !label; b.textContent = label || "";
+  b.onclick = () => { $("note").hidden = true; fn && fn(); };
+  $("note").hidden = false; clearTimeout(noteT); noteT = setTimeout(() => ($("note").hidden = true), ms);
+}
+// Erstes Mal: Tipp nur einmal zeigen
+function hintOnce(key, text) { if (localStorage["hint_" + key]) return; localStorage["hint_" + key] = "1"; notify(text, "", null, 9000); }
+const nf = (n, d) => n.toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d });
+function costText(u) {
+  if (!u) return "";
+  const cent = u.usd * 100;
+  return `KI-Kosten dieser Anfrage: ca. ${u.usd >= 0.01 ? nf(u.usd, 3) : nf(u.usd, 4)} US-Dollar (${cent >= 1 ? nf(cent, 1) : nf(cent, 2)} Cent; ${nf(u.in, 0)} Token gesendet, ${nf(u.out, 0)} erhalten). Gesamt bisher: ${nf(u.total_usd, 3)} US-Dollar.`;
+}
 const post = (path, body) => api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
 // ---------- Zustand (Favoriten, Setlist, Transponierung/Tempo je Song) ----------
@@ -43,6 +60,8 @@ function toggle(list, id) { const i = list.indexOf(id); i < 0 ? list.push(id) : 
 function applyInstrument(k) {
   S.settings.instrument = k;
   Chords.setInstrument(k); Tuner.setInstrument(k);
+  const keys = !!Chords.INSTRUMENTS[k].keys; // Klavier: kein Kapo, keine Griffe, kein Stimmgerät
+  $("capodn").closest(".mrow2").hidden = keys; $("chfix").hidden = keys; $("btn-tuner").hidden = keys;
   $("instrument").value = k; $("s-inst").value = k; if (diffs) { diffs = null; if (sortBy === "diff") ensureDiffs(); }
 }
 $("instrument").onchange = (e) => { applyInstrument(e.target.value); saveState(); if (current) renderSong(); };
@@ -51,7 +70,7 @@ $("instrument").onchange = (e) => { applyInstrument(e.target.value); saveState()
 async function loadAll() {
   [songs, S] = await Promise.all([api("/api/songs"), api("/api/state")]); texts = null;
   S.chords = S.chords || {}; Chords.setCustom(S.chords); applyColors();
-  applyInstrument(S.settings.instrument);
+  applyInstrument(S.settings.instrument); Metronome.setSound(S.settings.metro_sound); applyBw();
   const ids = new Set(songs.map((s) => s.id));
   S.favorites = S.favorites.filter((i) => ids.has(i));
   S.setlist = S.setlist.filter((i) => ids.has(i));
@@ -118,6 +137,8 @@ function refreshTags() {
 function renderList() {
   refreshTags(); refreshArtists(); $("sortsel").value = sortBy;
   const hits = visibleSongs();
+  $("setprint").hidden = tab !== "set" || !hits.length;
+  $("selbar").hidden = !selMode; $("sel-n").textContent = `${picked.size} ausgewählt`;
   selIdx = Math.min(selIdx, Math.max(0, hits.length - 1));
   const ul = $("list");
   ul.innerHTML = "";
@@ -165,15 +186,16 @@ function renderList() {
     li.querySelector(".t").textContent = s.title;
     const lh = q.length >= 3 && !(s.title + " " + s.artist).toLowerCase().includes(q.toLowerCase()) ? lyricHit(s, q.toLowerCase()) : null;
     li.querySelector(".a").textContent = lh ? `„…${lh.trim().slice(0, 70)}…“` : [s.artist, diffLabel(s.id)].filter(Boolean).join(" · ");
-    li.onclick = () => openSong(s.id);
+    li.onclick = () => (selMode ? pickSong(s.id) : openSong(s.id));
+    if (selMode) { li.insertAdjacentHTML("afterbegin", `<span class="chk">${picked.has(s.id) ? "✓" : ""}</span>`); li.classList.toggle("picked", picked.has(s.id)); }
     li.querySelector(".a").onclick = (e) => { const a = artistsOf(s)[0]; if (a) { e.stopPropagation(); artistF = a; renderList(); } };
     if (isFav(s.id)) li.insertAdjacentHTML("beforeend", '<span class="star">★</span>');
-    if (tab !== "set") {
+    if (!selMode && tab !== "set") {
       const d = Object.assign(document.createElement("button"), { textContent: "🗑", className: "mini", title: "Aus der Bibliothek löschen" });
       d.onclick = (e) => { e.stopPropagation(); deleteSong(s.id, s.title); };
       li.append(d);
     }
-    if (tab === "set") {
+    if (!selMode && tab === "set") {
       for (const [label, fn] of [["↑", () => move(s.id, -1)], ["↓", () => move(s.id, 1)], ["✕", () => { toggle(S.setlist, s.id); renderList(); }]]) {
         const b = Object.assign(document.createElement("button"), { textContent: label, className: "mini" });
         b.onclick = (e) => { e.stopPropagation(); fn(); };
@@ -204,6 +226,7 @@ async function openSong(id) {
   setView(true);
   renderSong();
   $("viewer").scrollTop = 0;
+  setTimeout(() => hintOnce("more", "Tipp: Unter „⋯ Mehr“ findest du Kapo, Akkorde vereinfachen, Zweite Stimme, Notizen und Drucken."), 1200);
   $("speed").textContent = p.speed || 30;
 }
 
@@ -275,7 +298,7 @@ function renderSong() {
   const { vname, voice } = computeVoices(lines);
   const secs = sectionsOf(lines); drawSections(secs);
   const ICON = { sie: "👩 Sie", er: "👨 Er", beide: "👫 Beide" };
-  const html = (l) => (!l.chord && l.text.startsWith("~") ? `<span class="hm">↳ ${esc(l.text.replace(/^~\s*/, ""))}</span>` : vname(l) ? ICON[vname(l)] : l.chord ? l.text.split(/(\s+)/).map((t) => (Chords.parse(t) ? `<span class="c">${t}</span>` : esc(t))).join("") : esc(l.text));
+  const html = (l) => (!l.chord && l.text.startsWith("~") ? `<span class="hm">↳ ${esc(l.text.replace(/^~\s*/, ""))}</span>` : vname(l) ? ICON[vname(l)] : l.chord ? l.text.split(/(\s+)/).map((t) => (Chords.parse(t) ? `<span class="c">${t}${S.settings.boomwhackers ? `<i class="bw">${bwDots(t)}</i>` : ""}</span>` : esc(t))).join("") : esc(l.text));
   const cls = (i) => (voice[i].startsWith("m:") ? "vm v-" + voice[i].slice(2) : voice[i] ? "v-" + voice[i] : "");
   $("viewer").classList.toggle("paged", paged);
   if (paged) {
@@ -293,7 +316,7 @@ function renderSong() {
   } else $("tab").innerHTML = lines.map((l, i) => `<span class="ln ${cls(i)}" data-c="${l.chord ? 1 : 0}">${html(l)}\n</span>`).join("");
   curSpans = paged ? [] : [...$("tab").children]; curIdx = -1; updateCur();
   const strip = $("chordstrip");
-  strip.innerHTML = chords.map(Chords.diagram).join("");
+  strip.innerHTML = chords.map(bwDiagram).join("");
   strip.hidden = !showChords || !chords.length;
   $("chords").classList.toggle("on", showChords);
   $("tkey").textContent = (current.transpose > 0 ? "+" : "") + current.transpose;
@@ -329,7 +352,7 @@ function setView(song) {
   $("songbar").hidden = !song;
   $("back").hidden = !song;
   if (!song) {
-    stopScroll(); closeBig(); setFocus(false); $("morepanel").hidden = true; $("pageinfo").hidden = true; current = null; $("title").textContent = "Ukulele"; $("chordstrip").hidden = true;
+    stopScroll(); closeBig(); setFocus(false); $("morepanel").hidden = true; $("pageinfo").hidden = true; current = null; $("title").textContent = "Ukulele"; $("chordstrip").hidden = true; $("strumbar").hidden = true; $("notebar").hidden = true;
     renderList(); $("search").focus();
   }
 }
@@ -384,8 +407,8 @@ function closeBig() { big = false; $("bigview").hidden = true; }
 function drawBig() {
   if (!bigSeq.length) { $("big-now").textContent = "Keine Akkorde in diesem Song."; $("big-next").innerHTML = ""; $("big-lyric").textContent = ""; $("big-info").textContent = ""; return; }
   const c = bigSeq[bigIdx], n = bigSeq[bigIdx + 1];
-  $("big-now").innerHTML = Chords.diagram(c.chord);
-  $("big-next").innerHTML = n ? "Danach: " + Chords.diagram(n.chord) : "— Ende —";
+  $("big-now").innerHTML = bwDiagram(c.chord);
+  $("big-next").innerHTML = n ? "Danach: " + bwDiagram(n.chord) : "— Ende —";
   $("big-lyric").textContent = c.lyric; $("big-lyric").className = c.v ? "v-" + c.v : "";
   $("big-info").textContent = `${bigIdx + 1} / ${bigSeq.length}  ·  Tippen oder Pedal = weiter, Esc = zurück`;
 }
@@ -398,6 +421,7 @@ function cost(chords) {
   for (const t of chords) {
     const f = Chords.voicing(t);
     if (!f) { c += 12; continue; }
+    if (Chords.instrument === "piano") { c += 1 + 0.8 * f.slice(1).filter((m) => [1, 3, 6, 8, 10].includes(m % 12)).length + (f.length > 4 ? 0.6 : 0); continue; }
     const fr = f.filter((x) => x > 0);
     if (!fr.length) continue;
     const lo = Math.min(...fr);
@@ -460,7 +484,7 @@ function startScroll() {
 }
 function beginScroll() {
   $("scroll").textContent = "⏸ Auto-Scroll"; $("fp-play").textContent = "⏸";
-  if (S.settings.focus_auto && !document.body.classList.contains("focus")) { setFocus(true); focusByScroll = true; }
+  if (S.settings.focus_auto && !document.body.classList.contains("focus")) { setFocus(true); focusByScroll = true; hintOnce("scroll", "Tipp: Ein Tippen auf den Bildschirm blendet die Leisten wieder ein."); }
   if (S.settings.metro_auto && !Metronome.running) { Metronome.begin(); metroByScroll = true; }
   const v = $("viewer");
   let acc = 0;
@@ -497,11 +521,28 @@ function updateCur() {
 let curRaf = 0;
 $("viewer").addEventListener("scroll", () => { if (!curRaf) curRaf = requestAnimationFrame(() => { curRaf = 0; updateCur(); updateProg(); }); }, { passive: true });
 
+// Boomwhackers: Farbe je Ton (C rot, D orange, E gelb, F grün, G türkis, A blau, H lila; Halbtöne schwarz)
+const BW = { 0: "#e53935", 2: "#fb8c00", 4: "#fdd835", 5: "#43a047", 7: "#00acc1", 9: "#1e88e5", 11: "#8e24aa" };
+const bwColor = (pc) => BW[pc] || "#111";
+const bwDots = (tok) => Chords.tones(tok).map((t) => `<b style="background:${bwColor(t.pc)}" title="${t.name}"></b>`).join("");
+function bwDiagram(tok) {
+  const svg = Chords.diagram(tok);
+  if (!S.settings.boomwhackers) return svg;
+  const m = /viewBox="0 0 ([\d.]+) ([\d.]+)" width="([\d.]+)" height="([\d.]+)"/.exec(svg);
+  if (!m) return svg;
+  const [, w, h, pw, ph] = m.map(Number), ts = Chords.tones(tok), x0 = (w - ts.length * 7) / 2 + 3.5, k = ph / h;
+  return svg.replace(m[0], `viewBox="0 0 ${w} ${h + 9}" width="${pw}" height="${ph + 9 * k}"`)
+    .replace(/<\/svg>$/, ts.map((t, i) => `<circle cx="${x0 + i * 7}" cy="${h + 4}" r="3" fill="${bwColor(t.pc)}" stroke="#888" stroke-width=".5"/>`).join("") + "</svg>");
+}
+function applyBw() { document.body.classList.toggle("bw", !!S.settings.boomwhackers); $("bwbtn").classList.toggle("on", !!S.settings.boomwhackers); }
+$("bwbtn").onclick = () => { S.settings.boomwhackers = S.settings.boomwhackers ? 0 : 1; saveState(); applyBw(); if (current) { renderSong(); if (big) openBig(); } };
+
 // Schlagmuster
 const STRUM = { D: ["↓", ""], d: ["↓", "l"], U: ["↑", ""], u: ["↑", "l"], x: ["✕", "l"], "-": ["·", "p"] };
 function drawStrum() {
   const own = pref(current.id).strum, sug = { 2: "D U", 3: "D d d", 6: "D d d U d u" }[Metronome.beats] || "D DU UDU";
   const pat = own || sug, el = $("strumbar");
+  if (!current || Chords.instrument === "piano" || (!own && !Metronome.open)) { el.hidden = true; return; } // Vorschlag nur bei geöffnetem Metronom
   el.classList.toggle("sug", !own);
   el.innerHTML = `<small>${own ? "Schlag:" : "Vorschlag (" + (Metronome.beats === 6 ? "6/8" : Metronome.beats + "/4") + "):"}</small>` +
     [...pat].map((c) => (c === " " ? '<span class="gap"></span>' : STRUM[c] ? `<span class="s ${STRUM[c][1]}">${STRUM[c][0]}</span>` : "")).join("");
@@ -562,6 +603,18 @@ $("f-load").onclick = async () => {
   } catch (e) { $("f-msg").textContent = "Fehler: " + e.message; }
 };
 
+$("f-append").onclick = async () => {
+  const url = $("f-url").value.trim();
+  if (!url) { $("f-msg").textContent = "Bitte oben einen Link eintragen."; return; }
+  $("f-msg").textContent = "Lade …";
+  try {
+    const r = await post("/api/import", { url });
+    $("f-text").value = $("f-text").value.replace(/\s+$/, "") + (($("f-text").value.trim() ? "\n\n" : "") + r.text);
+    if (r.title && !$("f-title").value) $("f-title").value = r.title;
+    $("f-msg").textContent = "Angehängt. Doppelte Abschnitte bitte von Hand entfernen, dann speichern.";
+  } catch (e) { $("f-msg").textContent = "Fehler: " + e.message; }
+};
+
 $("f-file").onchange = async (e) => {
   const files = [...e.target.files];
   e.target.value = "";
@@ -586,13 +639,22 @@ $("form").onsubmit = async (e) => {
     openSong(r.id);
   } catch (err) { alert("Fehler: " + err.message); }
 };
-async function deleteSong(id, title) {
-  if (!confirm(`„${title}“ wirklich aus der Bibliothek löschen?`)) return false;
-  await api("/api/songs/" + id, { method: "DELETE" });
+async function deleteSong(id, title, quiet) {
+  const was = { fav: isFav(id), set: S.setlist.indexOf(id), pref: S.prefs[id] };
+  const r = await api("/api/songs/" + id, { method: "DELETE" });
   S.favorites = S.favorites.filter((i) => i !== id); S.setlist = S.setlist.filter((i) => i !== id); delete S.prefs[id];
   saveState();
-  if ($("dlg").open) $("dlg").close();
-  await loadAll(); if (current) setView(false);
+  if (!quiet) {
+    if ($("dlg").open) $("dlg").close();
+    await loadAll(); if (current) setView(false);
+    notify(`„${title}“ gelöscht.`, "Rückgängig", async () => {
+      const b = await post("/api/trash-restore", { key: r.key });
+      if (was.fav) S.favorites.push(b.id);
+      if (was.set >= 0) S.setlist.splice(Math.min(was.set, S.setlist.length), 0, b.id);
+      if (was.pref) S.prefs[b.id] = was.pref;
+      saveState(); await loadAll();
+    }, 10000);
+  }
   return true;
 }
 $("f-del").onclick = () => deleteSong(editingId, current.title);
@@ -646,7 +708,8 @@ $("f-ai").onclick = async () => {
     const plain = text.split("\n").filter((l) => !Chords.isChordLine(l)).join("\n");
     const r = await post("/api/ai-chords", { title: $("f-title").value, artist: $("f-artist").value, text: plain, instrument: S.settings.instrument });
     $("f-text").value = r.text;
-    $("f-msg").textContent = plain.trim() ? "Akkorde ergänzt. Bitte beim Spielen prüfen – die KI kann sich irren." : "Akkordfolge (KI-Vorschlag) eingefügt. Du kannst den Liedtext selbst darunter ergänzen.";
+    $("f-msg").textContent = (plain.trim() ? "Akkorde ergänzt. Bitte beim Spielen prüfen – die KI kann sich irren." : "Akkordfolge (KI-Vorschlag) eingefügt. Du kannst den Liedtext selbst darunter ergänzen.") + "\n" + costText(r.usage);
+    notify(costText(r.usage), "", null, 12000);
   } catch (e) { $("f-msg").textContent = "Fehler: " + e.message; }
   $("f-ai").disabled = false;
 };
@@ -655,7 +718,7 @@ $("f-ai").onclick = async () => {
 const fillSettings = () => {
   const c = S.settings;
   $("s-inst").value = c.instrument; $("s-idle").value = c.idle_minutes; $("s-nfrom").value = c.night_from; $("s-nto").value = c.night_to;
-  $("s-theme").value = localStorage.theme || "dark"; $("s-focus").value = c.focus_auto; $("s-csie").value = c.col_sie; $("s-cer").value = c.col_er; $("s-pedal").value = c.pedal; $("s-yt").value = c.video_url; $("s-next").value = c.auto_next; $("s-metroauto").value = c.metro_auto; $("s-count").value = c.count_in;
+  $("s-theme").value = localStorage.theme || "dark"; $("s-focus").value = c.focus_auto; $("s-csie").value = c.col_sie; $("s-cer").value = c.col_er; $("s-pedal").value = c.pedal; $("s-yt").value = c.video_url; $("s-next").value = c.auto_next; $("s-metroauto").value = c.metro_auto; $("s-count").value = c.count_in; $("s-msound").value = c.metro_sound || "click";
 };
 $("btn-settings").onclick = async () => {
   $("s-key").value = ""; fillSettings();
@@ -672,6 +735,7 @@ $("btn-settings").onclick = async () => {
       $("s-remote").style.whiteSpace = "pre-line";
       try { const q = qrcode(0, "M"); q.addData(url); q.make(); $("s-qr").innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); } catch {}
     }).catch(() => {});
+    loadUsage(); loadTrash(); loadBaks();
     const v = await api("/api/version");
     $("s-ver").textContent = v.version ? `Installierte Version: ${v.version}` : "Installierte Version: unbekannt";
   } catch {}
@@ -685,7 +749,7 @@ $("setform").onsubmit = async (e) => {
   c.pedal = $("s-pedal").value; c.auto_next = Number($("s-next").value); c.metro_auto = Number($("s-metroauto").value);
   const yt = $("s-yt").value.trim();
   if (yt && !Fireplace.embedUrl(yt)) { alert("Der YouTube-Link wird nicht erkannt."); e.preventDefault(); return; }
-  c.video_url = yt; c.count_in = Number($("s-count").value) || 0;
+  c.video_url = yt; c.count_in = Number($("s-count").value) || 0; c.metro_sound = $("s-msound").value; Metronome.setSound(c.metro_sound);
   applyInstrument(c.instrument); saveState(); if (current) renderSong();
   if ($("s-key").value.trim()) await post("/api/config", { anthropic_key: $("s-key").value.trim() });
 };
@@ -771,6 +835,44 @@ function openThemes() {
   $("themedlg").showModal();
 }
 $("themebtn").onclick = openThemes;
+// ---------- Beliebte Songs: Charts und Klassiker ----------
+let popMode = "now";
+const normT = (t) => t.toLowerCase().replace(/\(.*?\)|\[.*?\]/g, "").replace(/[^a-z0-9äöüß]/g, "");
+function popRender(items) {
+  const have = new Set(songs.map((s) => normT(s.title)));
+  const ul = $("pop-list"); ul.innerHTML = "";
+  items.forEach((it) => {
+    const li = document.createElement("li"), has = have.has(normT(it.title));
+    li.dataset.q = it.q; li.className = has ? "have" : "";
+    li.innerHTML = `<span class="chk"></span><div class="t"></div><div class="h"></div>`;
+    li.querySelector(".t").textContent = it.title; li.querySelector(".h").textContent = it.artist + (has ? " · schon in der Bibliothek" : "");
+    if (!has) li.onclick = () => { li.classList.toggle("picked"); popCount(); };
+    ul.append(li);
+  });
+  popCount();
+}
+const popCount = () => { const n = $("pop-list").querySelectorAll("li.picked").length; $("pop-n").textContent = n ? `${n} ausgewählt (max. 25)` : "Songs antippen"; $("pop-go").disabled = !n; };
+async function popLoad() {
+  $("pop-t-now").classList.toggle("on", popMode === "now"); $("pop-t-all").classList.toggle("on", popMode === "all");
+  $("pop-ctry").hidden = popMode !== "now"; $("pop-list").innerHTML = "";
+  if (popMode === "all") { $("pop-msg").textContent = "Beliebte Songs, die sich gut mit Ukulele oder Gitarre spielen lassen."; return popRender(POPULAR.map((l) => { const [a, ...t] = l.split(" - "); return { title: t.join(" - "), artist: a, q: l }; })); }
+  $("pop-msg").textContent = "Lade aktuelle Charts …";
+  try {
+    const r = await api("/api/charts?country=" + $("pop-c").value);
+    $("pop-msg").textContent = "Aktuell meistgespielt (Apple Music). Songs antippen, dann unten „Ausgewählte holen“: Die Akkorde werden im Internet gesucht. Nicht jeder Hit hat passende Akkorde.";
+    popRender(r.map((x) => ({ title: x.title, artist: x.artist, q: `${x.artist} - ${x.title}` })));
+  } catch (e) { $("pop-msg").textContent = "Fehler: " + e.message + " – Hat der Pi gerade Internet? Unter „Beliebt (alle Zeiten)“ gibt es eine feste Liste."; }
+}
+$("popbtn").onclick = () => { $("popdlg").showModal(); popLoad(); };
+$("pop-t-now").onclick = () => { popMode = "now"; popLoad(); };
+$("pop-t-all").onclick = () => { popMode = "all"; popLoad(); };
+$("pop-c").onchange = popLoad;
+$("pop-close").onclick = () => $("popdlg").close();
+$("pop-go").onclick = () => {
+  const qs = [...$("pop-list").querySelectorAll("li.picked")].map((li) => li.dataset.q).slice(0, 25);
+  $("popdlg").close(); $("listimp").click(); $("l-text").value = qs.join("\n"); $("l-msg").textContent = "Zeilen prüfen, dann Start."; $("l-go").click();
+};
+
 $("theme-close").onclick = () => $("themedlg").close();
 $("l-close").onclick = () => { listCancel = true; $("listdlg").close(); loadAll(); };
 $("l-go").onclick = async () => {
@@ -797,7 +899,7 @@ $("l-go").onclick = async () => {
 $("fire").onclick = startFire;
 $("back").onclick = () => setView(false);
 $("btn-tuner").onclick = () => Tuner.toggle();
-$("btn-metro").onclick = () => Metronome.toggle();
+$("btn-metro").onclick = () => { Metronome.toggle(); if (current) drawStrum(); };
 $("scroll").onclick = toggleScroll;
 $("slower").onclick = () => setSpeed(0.8);
 $("faster").onclick = () => setSpeed(1.25);
@@ -939,7 +1041,8 @@ $("h-ai").onclick = async () => {
   try {
     const r = await post("/api/ai-harmony", { title: current.title, artist: current.artist, text: current.text });
     await saveCurrentText(r.text);
-    $("h-msg").textContent = "✓ Hinweise stehen jetzt unter den Textzeilen (kursiv). Es sind Vorschläge, probiert sie aus.";
+    $("h-msg").textContent = "✓ Hinweise stehen jetzt unter den Textzeilen (kursiv). Es sind Vorschläge, probiert sie aus.\n" + costText(r.usage);
+    notify(costText(r.usage), "", null, 12000);
   } catch (e) { $("h-msg").textContent = "Fehler: " + e.message; }
   $("h-ai").disabled = false;
 };
@@ -1054,8 +1157,73 @@ if (isDisplay) {
       if (js !== lastStatus || r.cmds.length) { lastStatus = js; post("/api/remote-status", { status: st }).catch(() => {}); }
     } catch {}
   }, 1000);
+  // Täglicher Neustart der Seite gegen Speicherlecks, nachts gegen 4 Uhr wenn nichts los ist
+  setInterval(() => {
+    const t = new Date(), day = t.toDateString();
+    if (t.getHours() === 4 && sessionStorage.reloaded !== day && Date.now() - lastInput > 10 * 60 * 1000 && !scrolling && !document.querySelector("dialog[open]")) { sessionStorage.reloaded = day; location.reload(); }
+  }, 60000);
   setInterval(() => lastStatus && post("/api/remote-status", { status: JSON.parse(lastStatus) }).catch(() => {}), 8000);
 }
+// ---------- Mehrfachauswahl ----------
+function pickSong(id) { picked.has(id) ? picked.delete(id) : picked.add(id); renderList(); }
+function endSelect() { selMode = false; picked.clear(); renderList(); }
+$("selmode").onclick = () => { selMode = true; picked.clear(); renderList(); notify("Songs antippen, unten wählst du, was damit passieren soll.", "", null, 5000); };
+$("sel-x").onclick = endSelect;
+$("sel-set").onclick = () => { let n = 0; for (const id of picked) if (!S.setlist.includes(id)) { S.setlist.push(id); n++; } saveState(); notify(`${n} Song${n === 1 ? "" : "s"} zur Setlist hinzugefügt.`); endSelect(); };
+$("sel-fav").onclick = () => { for (const id of picked) if (!isFav(id)) S.favorites.push(id); saveState(); notify(`${picked.size} Favorit${picked.size === 1 ? "" : "en"} gesetzt.`); endSelect(); };
+$("sel-del").onclick = async () => {
+  if (!picked.size || !confirm(`${picked.size} Songs löschen? Sie liegen 14 Tage im Papierkorb (⚙ Einstellungen → Bibliothek).`)) return;
+  const n = picked.size;
+  for (const id of [...picked]) await deleteSong(id, "", true);
+  endSelect(); await loadAll(); notify(`${n} Songs gelöscht (Papierkorb: ⚙ Einstellungen → Bibliothek).`);
+};
+
+// ---------- Setlist drucken ----------
+$("setprint").onclick = () => {
+  const byId = Object.fromEntries(songs.map((s) => [s.id, s]));
+  const items = S.setlist.map((i) => byId[i]).filter(Boolean);
+  const mins = Math.max(1, Math.round(items.reduce((n, s) => n + (s.lines || 30), 0) * 4.5 / 60));
+  $("setprintarea").innerHTML = `<h1>Setlist</h1><small>${items.length} Songs · ca. ${mins} Min</small><ol>` +
+    items.map((s) => { const t = (S.prefs[s.id] || {}).transpose || 0; return `<li><b>${esc(s.title)}</b>${s.artist ? " – " + esc(s.artist) : ""}${t ? ` <small>(Tonart ${t > 0 ? "+" : ""}${t})</small>` : ""}</li>`; }).join("") + "</ol>";
+  document.body.classList.add("print-set");
+  setTimeout(() => window.print(), 50);
+};
+addEventListener("afterprint", () => document.body.classList.remove("print-set"));
+
+// ---------- Einstellungen: KI-Zähler, Papierkorb, Sicherungen ----------
+async function loadUsage() {
+  try {
+    const u = await api("/api/ai-usage");
+    $("s-price").textContent = `${u.model}: ${nf(u.price_in, 2)} $ je 1 Mio. Token gesendet, ${nf(u.price_out, 2)} $ je 1 Mio. erhalten`;
+    $("s-usage").textContent = u.requests ? `Bisher ${u.requests} KI-Anfrage${u.requests === 1 ? "" : "n"} seit ${u.since}: ca. ${nf(u.usd, 3)} US-Dollar (${nf(u.in, 0)} Token gesendet, ${nf(u.out, 0)} erhalten).` : "Noch keine KI-Anfrage gestellt.";
+  } catch {}
+}
+$("s-usage-reset").onclick = async () => { await post("/api/ai-usage-reset", {}); loadUsage(); };
+const miniRow = (text, btns) => { const li = document.createElement("li"); li.innerHTML = "<span></span>"; li.firstChild.textContent = text; li.firstChild.title = text; for (const b of btns) li.append(b); return li; };
+const miniBtn = (label, fn) => Object.assign(document.createElement("button"), { type: "button", textContent: label, onclick: fn });
+async function loadTrash() {
+  const ul = $("s-trash"); ul.innerHTML = "";
+  try {
+    const list = await api("/api/trash");
+    for (const t of list) ul.append(miniRow(`${t.title}${t.artist ? " – " + t.artist : ""}`, [miniBtn("Wiederherstellen", async () => { await post("/api/trash-restore", { key: t.key }); await loadAll(); loadTrash(); })]));
+    if (list.length) ul.append(miniRow(`${list.length} im Papierkorb`, [miniBtn("Leeren", async () => { if (confirm("Papierkorb endgültig leeren?")) { await post("/api/trash-empty", {}); loadTrash(); } })]));
+  } catch {}
+}
+async function loadBaks() {
+  const ul = $("s-baks"); ul.innerHTML = "";
+  try {
+    for (const b of await api("/api/backups")) {
+      const d = b.name.slice(8, 18), kb = Math.max(1, Math.round(b.size / 1024));
+      const dl = Object.assign(document.createElement("a"), { href: "/api/backups/" + b.name, download: b.name, textContent: "⬇", className: "btnlink" });
+      ul.append(miniRow(`${d} · ${kb} KB`, [dl, miniBtn("Einspielen", async () => {
+        if (!confirm(`Sicherung vom ${d} einspielen? Songs gleichen Namens werden überschrieben.`)) return;
+        const r = await post("/api/backup-restore", { name: b.name }); await loadAll(); fillSettings(); $("s-msg").textContent = `✓ ${r.songs} Songs wiederhergestellt.`;
+      })]));
+    }
+  } catch {}
+}
+$("s-bak-now").onclick = async () => { await post("/api/backup-now", {}); loadBaks(); $("s-msg").textContent = "✓ Sicherung angelegt."; };
+
 async function bgUpdateCheck() {
   try { const u = await api("/api/update-check"); $("btn-settings").classList.toggle("badge", !!u.newer && !!u.current); $("btn-settings").title = u.newer ? "Einstellungen – Update verfügbar" : "Einstellungen"; } catch {}
 }
