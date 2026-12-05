@@ -41,7 +41,7 @@ const Metronome = (() => {
     while (nextTime < ctx.currentTime + 0.15) {
       const b = beat % beats, t = nextTime;
       click(t, b === 0, b);
-      setTimeout(() => { [...dots.children].forEach((d, i) => d.classList.toggle("on", i === b)); }, Math.max(0, (t - ctx.currentTime) * 1000));
+      setTimeout(() => { [...dots.children].forEach((d, i) => d.classList.toggle("on", i === b)); if (api.onBeat) api.onBeat(b); }, Math.max(0, (t - ctx.currentTime) * 1000));
       nextTime += 60 / bpm; beat++;
     }
   }
@@ -90,7 +90,7 @@ const Metronome = (() => {
   const cancelCountIn = () => { clearTimeout(ci); ci = null; };
 
   const api = {
-    countIn, cancelCountIn, onChange: null,
+    countIn, cancelCountIn, onChange: null, onBeat: null,
     setSound: (v) => { if (["click", "bass", "shaker"].includes(v)) sound = v; },
     get sound() { return sound; },
     setBpm: (v) => set(v, true),

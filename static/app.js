@@ -298,7 +298,7 @@ function renderSong() {
   const { vname, voice } = computeVoices(lines);
   const secs = sectionsOf(lines); drawSections(secs);
   const ICON = { sie: "👩 Sie", er: "👨 Er", beide: "👫 Beide" };
-  const html = (l) => (!l.chord && l.text.startsWith("~") ? `<span class="hm">↳ ${esc(l.text.replace(/^~\s*/, ""))}</span>` : vname(l) ? ICON[vname(l)] : l.chord ? l.text.split(/(\s+)/).map((t) => (Chords.parse(t) ? bwSpan(t) : esc(t))).join("") : esc(l.text));
+  const html = (l) => (!l.chord && l.text.startsWith("~") ? `<span class="hm">↳ ${esc(l.text.replace(/^~\s*/, ""))}</span>` : vname(l) ? ICON[vname(l)] : l.chord ? bwLine(l.text) : esc(l.text));
   const cls = (i) => (voice[i].startsWith("m:") ? "vm v-" + voice[i].slice(2) : voice[i] ? "v-" + voice[i] : "");
   $("viewer").classList.toggle("paged", paged);
   if (paged) {
@@ -407,11 +407,11 @@ function closeBig() { big = false; $("bigview").hidden = true; }
 function drawBig() {
   if (!bigSeq.length) { $("big-now").textContent = "Keine Akkorde in diesem Song."; $("big-next").innerHTML = ""; $("big-lyric").textContent = ""; $("big-info").textContent = ""; return; }
   const c = bigSeq[bigIdx], n = bigSeq[bigIdx + 1];
+  $("note").hidden = true;
   $("big-now").innerHTML = bwDiagram(c.chord);
-  const me = bwMine(), hit = S.settings.boomwhackers && me !== null && bwTones(c.chord).length > 0, bh = $("big-hit");
-  bh.hidden = !(S.settings.boomwhackers && me !== null); bh.classList.toggle("on", !!hit);
-  bh.style.setProperty("--bwc", me === null ? "#444" : bwColor(me)); bh.style.setProperty("--bwt", me === null ? "#fff" : bwText(me));
-  bh.textContent = hit ? "🥁 JETZT SPIELEN!" : "";
+  const me = bwMine(), mine = S.settings.boomwhackers && me !== null ? bwTones(c.chord).map((x) => x.pc) : [], bh = $("big-hit");
+  bh.hidden = !(S.settings.boomwhackers && me !== null); bh.classList.toggle("on", mine.length > 0);
+  bh.innerHTML = mine.map((pc) => `<span style="background:${bwColor(pc)};color:${bwText(pc)}">🥁 ${BWN[pc]}</span>`).join("");
   $("big-next").innerHTML = n ? "Danach: " + bwDiagram(n.chord) : "— Ende —";
   $("big-lyric").textContent = c.lyric; $("big-lyric").className = c.v ? "v-" + c.v : "";
   $("big-info").textContent = `${bigIdx + 1} / ${bigSeq.length}  ·  Tippen oder Pedal = weiter, Esc = zurück`;
@@ -529,18 +529,32 @@ $("viewer").addEventListener("scroll", () => { if (!curRaf) curRaf = requestAnim
 const BW = { 0: "#e53935", 2: "#fb8c00", 4: "#fdd835", 5: "#43a047", 7: "#00acc1", 9: "#1e88e5", 11: "#8e24aa" };
 const bwColor = (pc) => BW[pc] || "#111";
 const bwText = (pc) => ([1, 3, 6, 8, 10, 0, 9, 11].includes(pc) ? "#fff" : "#000"); // lesbare Schrift auf der Farbe
-const bwMine = () => { const m = S.settings.bw_note; return m && m !== "all" && m !== "root" ? Number(m) : null; }; // "mein Ton"-Modus
+const bwMine = () => { const m = S.settings.bw_note; return m && m !== "all" && m !== "root" ? m.split(",").map(Number) : null; }; // eigene Töne
+const BWN = ["C", "Cis", "D", "Dis", "E", "F", "Fis", "G", "Gis", "A", "Ais", "H"];
+const bwGrad = (pcs) => { const cs = pcs.map(bwColor), n = cs.length; return `linear-gradient(90deg,${cs.map((c, i) => `${c} ${(i * 100) / n}% ${((i + 1) * 100) / n}%`).join(",")})`; };
 // Akkord im Text: im "Mein Ton"-Modus groß in der eigenen Farbe hinterlegt (alle anderen blass), sonst mit Punkten
 function bwSpan(t) {
-  if (!S.settings.boomwhackers) return `<span class="c">${t}</span>`;
+  if (!S.settings.boomwhackers) return { html: `<span class="c">${t}</span>` };
   const me = bwMine();
-  if (me === null) return `<span class="c">${t}<i class="bw">${bwDots(t)}</i></span>`;
-  return bwTones(t).length ? `<span class="c mine" style="--bwc:${bwColor(me)};--bwt:${bwText(me)}">${t}</span>` : `<span class="c off">${t}</span>`;
+  if (me === null) return { html: `<span class="c">${t}<i class="bw">${bwDots(t)}</i></span>` };
+  const pcs = bwTones(t).map((x) => x.pc);
+  if (!pcs.length) return { html: `<span class="c off">${t}</span>` };
+  const g = bwGrad(pcs);
+  return { html: `<span class="c mine${pcs.length > 1 ? " multi" : ""}" style="--bwg:${g};--bwt:${pcs.length > 1 ? "#fff" : bwText(pcs[0])}">${t}</span>`, hold: g };
+}
+// Akkordzeile: nach einem eigenen Akkord zieht sich ein Farbbalken bis zum nächsten Akkord (so lange wird gespielt)
+function bwLine(text) {
+  let hold = null;
+  return text.split(/(\s+)/).map((t) => {
+    if (!t) return "";
+    if (Chords.parse(t)) { const r = bwSpan(t); hold = r.hold || null; return r.html; }
+    return hold && /^\s+$/.test(t) ? `<span class="hold" style="--bwg:${hold}">${t}</span>` : esc(t);
+  }).join("");
 }
 // Welche Töne eines Akkords bekommen einen Punkt: alle, nur der Grundton oder nur "mein" Boomwhacker-Ton
 function bwTones(tok) {
   const all = Chords.tones(tok), m = S.settings.bw_note || "all";
-  return m === "all" ? all : m === "root" ? all.slice(0, 1) : all.filter((t) => String(t.pc) === m);
+  return m === "all" ? all : m === "root" ? all.slice(0, 1) : all.filter((t) => m.split(",").includes(String(t.pc)));
 }
 const bwDots = (tok) => bwTones(tok).map((t) => `<b style="background:${bwColor(t.pc)}" title="${t.name}"></b>`).join("");
 function bwDiagram(tok) {
@@ -554,6 +568,28 @@ function bwDiagram(tok) {
 }
 function applyBw() { document.body.classList.toggle("bw", !!S.settings.boomwhackers); $("bwbtn").classList.toggle("on", !!S.settings.boomwhackers); }
 $("bwbtn").onclick = () => { S.settings.boomwhackers = S.settings.boomwhackers ? 0 : 1; saveState(); applyBw(); if (current) { renderSong(); if (big) openBig(); } };
+
+// Einstellungen: eigene Boomwhacker-Farben als Auswahl-Kacheln (höchstens 3)
+let bwSel = [];
+function bwFill() {
+  const v = S.settings.bw_note || "all";
+  $("s-bwmode").value = v === "all" || v === "root" ? v : "mine"; bwSel = v === "all" || v === "root" ? [] : v.split(",").map(Number);
+  bwChips();
+}
+function bwChips() {
+  $("s-bwchips").hidden = $("s-bwmode").value !== "mine"; if ($("s-bwchips").previousElementSibling) $("s-bwchips").previousElementSibling.hidden = $("s-bwchips").hidden;
+  $("s-bwchips").innerHTML = "";
+  for (let pc = 0; pc < 12; pc++) {
+    const b = Object.assign(document.createElement("button"), { type: "button", textContent: BWN[pc], className: "bwchip" + (bwSel.includes(pc) ? " on" : "") });
+    b.style.background = bwColor(pc); b.style.color = bwText(pc);
+    b.onclick = () => { bwSel = bwSel.includes(pc) ? bwSel.filter((x) => x !== pc) : [...bwSel, pc].slice(-3); bwChips(); };
+    $("s-bwchips").append(b);
+  }
+}
+const bwRead = () => ($("s-bwmode").value === "mine" ? (bwSel.length ? [...bwSel].sort((a, b) => a - b).join(",") : "all") : $("s-bwmode").value);
+$("s-bwmode").onchange = bwChips;
+// Metronom-Takt lässt den Farbbalken in der großen Ansicht pulsieren
+Metronome.onBeat = (b) => { const h = $("big-hit"); if (!h.hidden && h.classList.contains("on")) { h.classList.remove("beat", "beat0"); void h.offsetWidth; h.classList.add(b === 0 ? "beat0" : "beat"); } };
 
 // Schlagmuster
 const STRUM = { D: ["↓", ""], d: ["↓", "l"], U: ["↑", ""], u: ["↑", "l"], x: ["✕", "l"], "-": ["·", "p"] };
@@ -736,7 +772,7 @@ $("f-ai").onclick = async () => {
 const fillSettings = () => {
   const c = S.settings;
   $("s-inst").value = c.instrument; $("s-idle").value = c.idle_minutes; $("s-nfrom").value = c.night_from; $("s-nto").value = c.night_to;
-  $("s-theme").value = localStorage.theme || "dark"; $("s-focus").value = c.focus_auto; $("s-csie").value = c.col_sie; $("s-cer").value = c.col_er; $("s-pedal").value = c.pedal; $("s-yt").value = c.video_url; $("s-next").value = c.auto_next; $("s-metroauto").value = c.metro_auto; $("s-count").value = c.count_in; $("s-msound").value = c.metro_sound || "click"; $("s-bwnote").value = c.bw_note || "all";
+  $("s-theme").value = localStorage.theme || "dark"; $("s-focus").value = c.focus_auto; $("s-csie").value = c.col_sie; $("s-cer").value = c.col_er; $("s-pedal").value = c.pedal; $("s-yt").value = c.video_url; $("s-next").value = c.auto_next; $("s-metroauto").value = c.metro_auto; $("s-count").value = c.count_in; $("s-msound").value = c.metro_sound || "click"; bwFill();
 };
 $("btn-settings").onclick = async () => {
   $("s-key").value = ""; fillSettings();
@@ -767,7 +803,7 @@ $("setform").onsubmit = async (e) => {
   c.pedal = $("s-pedal").value; c.auto_next = Number($("s-next").value); c.metro_auto = Number($("s-metroauto").value);
   const yt = $("s-yt").value.trim();
   if (yt && !Fireplace.embedUrl(yt)) { alert("Der YouTube-Link wird nicht erkannt."); e.preventDefault(); return; }
-  c.video_url = yt; c.count_in = Number($("s-count").value) || 0; c.metro_sound = $("s-msound").value; c.bw_note = $("s-bwnote").value; Metronome.setSound(c.metro_sound);
+  c.video_url = yt; c.count_in = Number($("s-count").value) || 0; c.metro_sound = $("s-msound").value; c.bw_note = bwRead(); Metronome.setSound(c.metro_sound);
   applyInstrument(c.instrument); saveState(); if (current) renderSong();
   if ($("s-key").value.trim()) await post("/api/config", { anthropic_key: $("s-key").value.trim() });
 };

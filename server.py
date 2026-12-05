@@ -87,8 +87,9 @@ def _settings(raw):
     for k in ("auto_next", "metro_auto", "focus_auto", "boomwhackers"):
         if raw.get(k) in (0, 1, True, False):
             out[k] = int(raw[k])
-    if raw.get("bw_note") in ["all", "root"] + [str(i) for i in range(12)]:
-        out["bw_note"] = raw["bw_note"]
+    v = raw.get("bw_note")  # "all", "root" oder bis zu 3 eigene Töne (Halbtonzahlen 0-11, durch Komma)
+    if isinstance(v, str) and (v in ("all", "root") or (re.fullmatch(r"\d{1,2}(,\d{1,2}){0,2}", v) and all(int(x) < 12 for x in v.split(",")))):
+        out["bw_note"] = v
     if raw.get("metro_sound") in ("click", "bass", "shaker"):
         out["metro_sound"] = raw["metro_sound"]
     if raw.get("pedal") in ("page", "chord", "off"):

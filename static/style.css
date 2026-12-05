@@ -309,8 +309,17 @@ svg circle.d { fill:currentColor; stroke:none; }
 body.bw #tab { line-height:1.75; }
 
 /* Boomwhacker "Mein Ton": Akkord in der eigenen Farbe hinterlegt, andere blass */
-#tab .c.mine { background:var(--bwc); color:var(--bwt); border-radius:.3em; box-shadow:0 0 0 .22em var(--bwc); font-weight:800; }
+#tab .c.mine { background:var(--bwg); color:var(--bwt); border-radius:.3em; box-shadow:0 0 0 .22em rgba(0,0,0,.001); font-weight:800; }
+#tab .c.mine.multi { text-shadow:0 0 3px #000,0 0 3px #000; }
+#tab .hold { background:var(--bwg) bottom / 100% .3em no-repeat; }
 #tab .c.off { opacity:.3; }
-#big-hit { width:min(80vw,900px); height:20vh; border-radius:2rem; border:.4rem dashed #555; display:grid; place-items:center; font:800 clamp(2rem,6vw,4.5rem) system-ui; }
-#big-hit.on { background:var(--bwc); color:var(--bwt); border:.4rem solid var(--bwt); }
+#big-hit { width:min(90vw,1000px); height:20vh; border-radius:2rem; border:.4rem dashed #555; display:flex; overflow:hidden; font:800 clamp(2rem,6vw,4.5rem) system-ui; }
+#big-hit.on { border:.4rem solid #fff; }
+#big-hit span { flex:1; display:grid; place-items:center; }
+#big-hit.beat { animation:bwpulse .28s ease-out; } #big-hit.beat0 { animation:bwpulse0 .35s ease-out; }
+@keyframes bwpulse { from { transform:scale(1.05); filter:brightness(1.35); } to { transform:none; filter:none; } }
+@keyframes bwpulse0 { from { transform:scale(1.1); filter:brightness(1.6); } to { transform:none; filter:none; } }
+.bwchip { min-width:3.2rem; padding:.45rem .6rem; border-radius:.7rem; border:3px solid transparent; font-weight:700; margin:.15rem; cursor:pointer; opacity:.55; }
+.bwchip.on { opacity:1; border-color:#fff; transform:scale(1.08); }
+#s-bwchips { grid-column:1 / -1; }
 #big-now svg { height:min(40vh,50vw); }
