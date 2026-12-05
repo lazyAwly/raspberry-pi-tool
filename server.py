@@ -814,6 +814,20 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         path = unquote(self.path.split("?")[0])
+        if path in ("/", "/index.html"):
+            # Dateinamen mit Versionsnummer versehen: nach einem Update lädt der Browser garantiert die neuen Skripte
+            try:
+                ver = int(max(p.stat().st_mtime for p in list(STATIC.glob("*.js")) + list(STATIC.glob("*.css"))))
+                page = re.sub(r'(src|href)="([\w-]+\.(?:js|css))"', rf'\1="\2?v={ver}"', (STATIC / "index.html").read_text(encoding="utf-8")).encode()
+            except (OSError, ValueError):
+                return super().do_GET()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(page)))
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            self.wfile.write(page)
+            return
         if path == "/api/songs":
             songs = [parse_song(p) for p in SONGS.glob("*.txt")]
             for s in songs:
