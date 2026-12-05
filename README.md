@@ -101,6 +101,11 @@ Echtes Abschalten des Monitors (Stromsparen) braucht Systemrechte und ist nicht 
 - **Weitere Instrumente:** Gitarre in Drop D, DADGAD und Halbton tiefer (Griffe und Stimmgerät).
 - **Bibliothek aufräumen:** ⚙ → Bibliothek → „Beispiel-Songs entfernen“. Gelöschte Songs kommen bei Updates nicht wieder.
 
+- **Apple-Look:** große Titel, Symbole im SF-Stil, farbige Song-Kacheln, Glas-Leisten, eingebaute Schriften (Inter, JetBrains Mono; beide frei lizenziert, Lizenzen in `static/fonts/`). Dunkel, Hell oder automatisch.
+- **Liedtext-Suche:** Das Suchfeld findet auch Songs, von denen du nur eine Textzeile kennst; der Treffer zeigt die Zeile.
+- **Tonart-Anzeige** (grob erkannt), **Fortschrittsbalken** oben im Song, **↔ Passend** (Schrift so groß, dass die breiteste Zeile passt) und **🖨 Drucken**.
+- **Willkommens-Karte** bei leerer Bibliothek.
+
 ## Songs per Liste holen
 
 Alle Songs einer Seite wie Ultimate Guitar automatisch zu übernehmen ist nicht vorgesehen (Nutzungsbedingungen und Urheberrecht). Stattdessen: Bibliothek → **📋 Liste importieren**, pro Zeile „Interpret - Titel“ (bis 25 auf einmal). Für jede Zeile wird der beste Akkord-Treffer gesucht und gespeichert; vorhandene Songs bleiben unberührt.

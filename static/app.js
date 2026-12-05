@@ -11,6 +11,16 @@ const eff = () => current.transpose - (pref(current.id).capo || 0); // gespielte
 let size = Number(localStorage.size) || 28, showChords = localStorage.showChords !== "0";
 let scrolling = false, countdown = null, scrollTimer = null, lastInput = Date.now(), fireStartedAt = 0;
 
+// Symbole im SF-Symbols-Stil (Linien, abgerundet)
+const ICONS = {
+  tuner: '<path d="M3 12h3l2-6 4 12 3-9 2 3h4"/>', metro: '<path d="M8 21 10 4h4l2 17z"/><path d="M12 15 16 7"/><path d="M9.2 17h5.6"/>',
+  flame: '<path d="M12 3c.6 3.2 5 5.2 5 10a5 5 0 0 1-10 0c0-1.8.8-3.2 2-4.2 0 1.8.8 3 2 3 .6-2.7-.4-5.2 1-8.8z"/>',
+  sliders: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>', back: '<path d="M15 5l-7 7 7 7"/>', star: '<path d="M12 3.6l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 17l-5.2 2.7 1-5.9-4.3-4.1 5.9-.8z"/>',
+  more: '<circle cx="5" cy="12" r="1.4" class="d"/><circle cx="12" cy="12" r="1.4" class="d"/><circle cx="19" cy="12" r="1.4" class="d"/>',
+};
+const ico = (n) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`;
+const setIcon = (id, n, label) => { $(id).innerHTML = ico(n) + (label ? `<span>${label}</span>` : ""); };
 const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
 async function api(path, opts) {
   const r = await fetch(path, opts);
@@ -39,7 +49,7 @@ $("instrument").onchange = (e) => { applyInstrument(e.target.value); saveState()
 
 // ---------- Bibliothek ----------
 async function loadAll() {
-  [songs, S] = await Promise.all([api("/api/songs"), api("/api/state")]);
+  [songs, S] = await Promise.all([api("/api/songs"), api("/api/state")]); texts = null;
   S.chords = S.chords || {}; Chords.setCustom(S.chords); applyColors();
   applyInstrument(S.settings.instrument);
   const ids = new Set(songs.map((s) => s.id));
@@ -48,15 +58,25 @@ async function loadAll() {
   renderList();
 }
 
+let texts = null; // Liedtexte für die Volltextsuche (wird beim ersten Suchen geladen)
+async function ensureTexts() {
+  if (texts !== null) return;
+  texts = false;
+  try { texts = await api("/api/songs-text"); } catch { texts = null; return; }
+  renderList();
+}
+const lyricHit = (s, q) => { const t = (texts && texts[s.id]) || ""; return t.split("\n").find((l) => !Chords.isChordLine(l) && l.toLowerCase().includes(q)); };
 function visibleSongs() {
   const q = $("search").value.trim().toLowerCase();
+  if (q.length >= 3 && texts === null) ensureTexts();
+  const hit = (s) => (s.title + " " + s.artist).toLowerCase().includes(q) || (q.length >= 3 && texts && (texts[s.id] || "").toLowerCase().includes(q));
   const byId = Object.fromEntries(songs.map((s) => [s.id, s]));
   if (tab === "recent") {
     const last = (s) => (S.prefs[s.id] || {}).last || 0;
-    return songs.filter((s) => last(s) && (s.title + " " + s.artist).toLowerCase().includes(q)).sort((a, b) => last(b) - last(a)).slice(0, 30);
+    return songs.filter((s) => last(s) && hit(s)).sort((a, b) => last(b) - last(a)).slice(0, 30);
   }
   let base = tab === "set" ? S.setlist.map((i) => byId[i]).filter(Boolean) : tab === "fav" ? songs.filter((s) => isFav(s.id)) : songs;
-  let r = base.filter((s) => (s.title + " " + s.artist).toLowerCase().includes(q));
+  let r = base.filter(hit);
   if (tagF) r = r.filter((s) => ((S.prefs[s.id] || {}).tags || []).includes(tagF));
   if (tab !== "set") {
     if (sortBy === "artist") r = [...r].sort((a, b) => (a.artist || "~").toLowerCase().localeCompare((b.artist || "~").toLowerCase()) || a.title.localeCompare(b.title));
@@ -111,6 +131,14 @@ function renderList() {
       ul.append(c);
     }
   };
+  if (!songs.length && !q && tab === "all") {
+    const w = document.createElement("li"); w.className = "welcome";
+    w.innerHTML = `<h3>Willkommen 👋</h3><p>Deine Bibliothek ist noch leer. Hol dir Songs mit Akkorden aus dem Internet: per Themenliste, per Namensliste oder über die Suche oben.</p><div class="acts"></div>`;
+    for (const [label, id] of [["🎄 Themen", "themebtn"], ["📋 Liste importieren", "listimp"], ["＋ Neuen Song anlegen", "add"]]) {
+      const b = document.createElement("button"); b.className = id === "themebtn" ? "on" : ""; b.textContent = label; b.onclick = () => $(id).click(); w.querySelector(".acts").append(b);
+    }
+    ul.append(w); return;
+  }
   if (!hits.length) {
     const msg = tab === "set" ? "Die Setlist ist leer. Im Song auf „＋ Setlist“ tippen." : tab === "fav" ? "Noch keine Favoriten. Im Song auf ☆ tippen." : tab === "recent" ? "Noch nichts gespielt." : "Nichts gefunden. Tipp: unten im Web suchen, über ✨ Entdecken Themenlisten holen oder mit „＋ Neu“ selbst anlegen.";
     ul.innerHTML = `<li class="empty">${msg}</li>`;
@@ -120,9 +148,13 @@ function renderList() {
   hits.forEach((s, i) => {
     const li = document.createElement("li");
     if (i === selIdx) li.className = "sel";
-    li.innerHTML = `<div class="meta"><div class="t"></div><div class="a"></div></div>`;
+    li.innerHTML = `<div class="art"></div><div class="meta"><div class="t"></div><div class="a"></div></div>`;
+    const h = [...s.title].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 7), art = li.querySelector(".art");
+    art.textContent = (s.title.match(/\p{L}/u) || ["♪"])[0].toUpperCase();
+    art.style.background = `linear-gradient(145deg,hsl(${h} 68% 58%),hsl(${(h + 40) % 360} 70% 42%))`;
     li.querySelector(".t").textContent = s.title;
-    li.querySelector(".a").textContent = [s.artist, diffLabel(s.id)].filter(Boolean).join(" · ");
+    const lh = q.length >= 3 && !(s.title + " " + s.artist).toLowerCase().includes(q.toLowerCase()) ? lyricHit(s, q.toLowerCase()) : null;
+    li.querySelector(".a").textContent = lh ? `„…${lh.trim().slice(0, 70)}…“` : [s.artist, diffLabel(s.id)].filter(Boolean).join(" · ");
     li.onclick = () => openSong(s.id);
     if (isFav(s.id)) li.insertAdjacentHTML("beforeend", '<span class="star">★</span>');
     if (tab !== "set") {
@@ -203,6 +235,30 @@ function stepSection(d) {
   jumpSection(Math.max(0, Math.min(curSecs.length - 1, cur + d)));
 }
 
+// Tonart grob erkennen: welche Dur/Moll-Tonleiter passt am besten zu den Akkorden (Anfang und Ende zählen extra)
+function keyName(text, by) {
+  const toks = [];
+  for (const l of Chords.analyze(text, by).lines) if (l.chord) for (const t of l.text.trim().split(/\s+/)) { const c = Chords.parse(t); if (c) toks.push(c); }
+  if (toks.length < 3) return "";
+  const cls = (c) => (/^(m|min|-)(?!aj)/.test(c.q) ? "m" : /^(dim|m7b5)/.test(c.q) ? "d" : "M");
+  const uniq = new Map(toks.map((c) => [c.root + cls(c), c]));
+  const MAJ = [[0, "M"], [2, "m"], [4, "m"], [5, "M"], [7, "M"], [9, "m"], [11, "d"]], MIN = [[0, "m"], [2, "d"], [3, "M"], [5, "m"], [7, "m"], [7, "M"], [8, "M"], [10, "M"]];
+  let best = null, bs = -1e9;
+  for (let r = 0; r < 12; r++) for (const [mode, set] of [["Dur", MAJ], ["Moll", MIN]]) {
+    const ok = new Set(set.map(([d, q]) => ((r + d) % 12) + q));
+    let s = 0; for (const k of uniq.keys()) s += ok.has(k) ? 2 : -1;
+    const tonic = mode === "Dur" ? "M" : "m";
+    for (const c of [toks[0], toks[toks.length - 1]]) if (c.root === r && cls(c) === tonic) s += 3;
+    if (s > bs) { bs = s; best = `${Chords.NAMES[r]}-${mode}`; }
+  }
+  return "Tonart " + best;
+}
+function updateProg() {
+  const v = $("viewer"); let p = 0;
+  if (paged) { const t = $("tab"), { step } = pageGeom(), pages = Math.max(1, Math.round((t.scrollWidth + 48) / step)); p = pages > 1 ? page / (pages - 1) : 1; }
+  else p = v.scrollHeight > v.clientHeight ? v.scrollTop / (v.scrollHeight - v.clientHeight) : 0;
+  $("prog").firstChild.style.width = Math.max(0, Math.min(1, p)) * 100 + "%";
+}
 function renderSong() {
   const { lines, chords } = Chords.analyze(current.text, eff(), simp());
   const { vname, voice } = computeVoices(lines);
@@ -238,7 +294,9 @@ function renderSong() {
   const tg = pref(current.id).tags || [];
   nb.hidden = !note && !tg.length; nb.textContent = (note ? "📝 " + note : "") + (tg.length ? (note ? "     " : "") + "🏷 " + tg.join(", ") : "");
   drawStrum();
-  $("fav").textContent = isFav(current.id) ? "★" : "☆";
+  $("keyname").textContent = keyName(current.text, current.transpose);
+  $("printtitle").textContent = current.title + (current.artist ? " – " + current.artist : "");
+  updateProg();
   $("fav").classList.toggle("on", isFav(current.id));
   const inSet = S.setlist.includes(current.id);
   $("setl").textContent = inSet ? "✓ In Setlist" : "＋ Setlist";
@@ -253,12 +311,14 @@ function renderSong() {
 }
 
 function setView(song) {
+  document.body.classList.toggle("insong", song);
+  $("prog").hidden = !song;
   $("library").hidden = song;
   $("viewer").hidden = !song;
   $("songbar").hidden = !song;
   $("back").hidden = !song;
   if (!song) {
-    stopScroll(); closeBig(); setFocus(false); $("morepanel").hidden = true; $("pageinfo").hidden = true; current = null; $("title").textContent = "🎵 Ukulele"; $("chordstrip").hidden = true;
+    stopScroll(); closeBig(); setFocus(false); $("morepanel").hidden = true; $("pageinfo").hidden = true; current = null; $("title").textContent = "Ukulele"; $("chordstrip").hidden = true;
     renderList(); $("search").focus();
   }
 }
@@ -277,7 +337,7 @@ function layoutPaged() {
   page = Math.min(page, pages - 1);
   v.scrollLeft = page * step;
   $("pageinfo").hidden = false;
-  $("pageinfo").textContent = `Seite ${page + 1} / ${pages}`;
+  $("pageinfo").textContent = `Seite ${page + 1} / ${pages}`; updateProg();
   return pages;
 }
 function setPaged(on) {
@@ -424,7 +484,7 @@ function updateCur() {
   if (curSpans[lo].dataset.c === "1" && curSpans[lo + 1]) curSpans[lo + 1].classList.add("cur");
 }
 let curRaf = 0;
-$("viewer").addEventListener("scroll", () => { if (!curRaf) curRaf = requestAnimationFrame(() => { curRaf = 0; updateCur(); }); }, { passive: true });
+$("viewer").addEventListener("scroll", () => { if (!curRaf) curRaf = requestAnimationFrame(() => { curRaf = 0; updateCur(); updateProg(); }); }, { passive: true });
 
 // Schlagmuster
 const STRUM = { D: ["↓", ""], d: ["↓", "l"], U: ["↑", ""], u: ["↑", "l"], x: ["✕", "l"], "-": ["·", "p"] };
@@ -816,6 +876,12 @@ function setFocus(on) {
   if (paged && current) setTimeout(layoutPaged, 0);
 }
 $("focusbtn").onclick = () => setFocus(true);
+$("printbtn").onclick = () => { $("morepanel").hidden = true; setTimeout(() => window.print(), 50); };
+$("fitbtn").onclick = () => {
+  const longest = Math.max(...Chords.analyze(current.text, eff(), simp()).lines.map((l) => l.text.length), 10), v = $("viewer");
+  const avail = paged ? (v.clientWidth - 32 - 48) / 2 : v.clientWidth - 32;
+  size = Math.max(12, Math.min(80, Math.floor(avail / (longest * 0.62)))); localStorage.size = size; applySize(); if (paged) layoutPaged();
+};
 $("fp-exit").onclick = () => setFocus(false);
 $("fp-play").onclick = toggleScroll;
 $("fp-slow").onclick = () => setSpeed(0.8);
@@ -983,4 +1049,6 @@ async function bgUpdateCheck() {
 }
 setTimeout(bgUpdateCheck, 15000); setInterval(bgUpdateCheck, 6 * 3600 * 1000);
 
+setIcon("btn-tuner", "tuner"); setIcon("btn-metro", "metro"); setIcon("fire", "flame"); setIcon("btn-settings", "sliders");
+setIcon("add", "plus", "Neu"); setIcon("back", "back", "Bibliothek"); setIcon("fav", "star"); setIcon("morebtn", "more", "Mehr");
 loadAll().then(() => $("search").focus());
