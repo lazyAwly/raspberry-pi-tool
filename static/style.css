@@ -1,0 +1,26 @@
+:root { --bg:#14100c; --fg:#f2e6d0; --accent:#ff9a3c; --card:#231b14; --muted:#a89577; }
+* { box-sizing: border-box; }
+html, body { margin:0; height:100%; background:var(--bg); color:var(--fg); font-family:system-ui,sans-serif; }
+body { display:flex; flex-direction:column; }
+[hidden] { display:none !important; }
+header { display:flex; align-items:center; gap:.8rem; padding:.6rem 1rem; background:var(--card); position:sticky; top:0; z-index:5; }
+header h1 { flex:1; margin:0; font-size:1.3rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#tools { display:flex; gap:.4rem; flex-wrap:wrap; }
+button { background:#3a2c20; color:var(--fg); border:1px solid #4d3b2b; border-radius:.5rem; padding:.55rem .9rem; font-size:1rem; cursor:pointer; }
+button:hover, button:focus-visible { border-color:var(--accent); outline:none; }
+button.on { background:var(--accent); color:#000; }
+main { flex:1; padding:1rem; overflow:auto; }
+#search { width:100%; padding:.9rem 1rem; font-size:1.4rem; border-radius:.6rem; border:1px solid #4d3b2b; background:var(--card); color:var(--fg); }
+#list { list-style:none; margin:1rem 0 0; padding:0; display:grid; grid-template-columns:repeat(auto-fill,minmax(320px,1fr)); gap:.7rem; }
+#list li { background:var(--card); border-radius:.6rem; padding:1rem; cursor:pointer; border:1px solid transparent; }
+#list li:hover, #list li.sel { border-color:var(--accent); }
+#list .t { font-size:1.35rem; }
+#list .a { color:var(--muted); margin-top:.2rem; }
+#list .empty { color:var(--muted); cursor:default; grid-column:1/-1; }
+#tab { margin:0; font:600 var(--size,28px)/1.35 "DejaVu Sans Mono",ui-monospace,monospace; white-space:pre; color:var(--fg); }
+dialog { background:var(--card); color:var(--fg); border:1px solid #4d3b2b; border-radius:.8rem; width:min(700px,94vw); }
+dialog::backdrop { background:#000a; }
+dialog form { display:flex; flex-direction:column; gap:.6rem; }
+dialog input, dialog textarea { padding:.7rem; font-size:1.05rem; background:var(--bg); color:var(--fg); border:1px solid #4d3b2b; border-radius:.4rem; font-family:ui-monospace,monospace; }
+.row { display:flex; justify-content:flex-end; gap:.5rem; }
+#fireplace { position:fixed; inset:0; width:100vw; height:100vh; z-index:100; background:#000; cursor:none; }

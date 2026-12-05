@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ukulele-Tabs</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="bar">
+  <button id="back" hidden>← Bibliothek</button>
+  <h1 id="title">Ukulele-Tabs</h1>
+  <div id="tools">
+    <button id="slower" hidden title="Langsamer scrollen">⏪</button>
+    <button id="scroll" hidden title="Auto-Scroll (Leertaste)">▶ Scroll</button>
+    <button id="faster" hidden title="Schneller scrollen">⏩</button>
+    <button id="smaller" hidden>A−</button>
+    <button id="bigger" hidden>A+</button>
+    <button id="add">＋ Neu</button>
+    <button id="fire">🔥 Kamin</button>
+  </div>
+</header>
+
+<main id="library">
+  <input id="search" type="search" placeholder="Suchen … (Titel oder Interpret)" autocomplete="off">
+  <ul id="list"></ul>
+</main>
+
+<main id="viewer" hidden><pre id="tab"></pre></main>
+
+<dialog id="dlg">
+  <form method="dialog" id="form">
+    <h2>Neuen Tab hinzufügen</h2>
+    <input id="f-title" placeholder="Titel" required>
+    <input id="f-artist" placeholder="Interpret (optional)">
+    <textarea id="f-text" placeholder="Tab / Akkorde hier einfügen" rows="14" required></textarea>
+    <div class="row"><button value="cancel" formnovalidate>Abbrechen</button><button id="save" value="ok">Speichern</button></div>
+  </form>
+</dialog>
+
+<canvas id="fireplace" hidden></canvas>
+<script src="fire.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
