@@ -15,3 +15,8 @@ for f in sorted((ROOT / "library").glob("*.cho")):
             server.write_song("", "", block)
             n += 1
 print(f"{n} Songs erzeugt in songs/")
+
+# Manifest der mitgelieferten Songs (Hash), damit die App unveränderte Beispiel-Songs gesammelt entfernen kann
+import hashlib, json  # noqa: E402
+man = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted((ROOT / "songs").glob("*.txt"))}
+(ROOT / "bundled.json").write_text(json.dumps(man, indent=0), encoding="utf-8")

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ukulele-Tabs</title>
-<script>document.documentElement.dataset.theme = localStorage.theme || "dark";</script>
+<script>(function(){var t=localStorage.theme||"dark";if(t==="auto"){var h=new Date().getHours();t=h>=7&&h<19?"light":"dark"}document.documentElement.dataset.theme=t})()</script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -13,15 +13,14 @@
   <h1 id="title">🎵 Ukulele</h1>
   <div id="tools">
     <select id="instrument" title="Instrument">
-      <option value="uke">🎵 Ukulele</option>
-      <option value="bari">🎵 Bariton-Ukulele</option>
-      <option value="guitar">🎸 Gitarre</option>
+      <optgroup label="Ukulele"><option value="uke">Ukulele</option><option value="bari">Bariton-Ukulele</option></optgroup>
+      <optgroup label="Gitarre"><option value="guitar">Gitarre</option><option value="gdrop">Gitarre (Drop D)</option><option value="gdadgad">Gitarre (DADGAD)</option><option value="geb">Gitarre (Halbton tiefer)</option></optgroup>
     </select>
-    <button id="add">＋ Neu</button>
-    <button id="btn-settings" title="Einstellungen">⚙</button>
-    <button id="btn-tuner" title="Stimmgerät">🎯 Stimmen</button>
-    <button id="btn-metro" title="Metronom">⏱ Metronom</button>
-    <button id="fire">🔥 Kamin</button>
+    <button id="add" title="Neuen Song hinzufügen">＋ Neu</button>
+    <button id="btn-tuner" class="ic" title="Stimmgerät">🎯</button>
+    <button id="btn-metro" class="ic" title="Metronom">⏱</button>
+    <button id="fire" class="ic" title="Kamin">🔥</button>
+    <button id="btn-settings" class="ic" title="Einstellungen">⚙</button>
   </div>
 </header>
 
@@ -31,52 +30,49 @@
     <span id="setpos" class="val" hidden></span>
     <button id="next" hidden title="Nächster Song in der Setlist">▶</button>
   </div>
-  <div class="grp" title="Transponieren">
-    <button id="tdown">♭ −</button><span id="tkey" class="val">0</span><button id="tup">♯ +</button>
+  <div class="grp seg" title="Transponieren">
+    <button id="tdown">♭</button><span id="tkey" class="val">0</span><button id="tup">♯</button>
   </div>
-  <div class="grp" title="Kapodaster">
-    <button id="capodn">Kapo −</button><span id="capo" class="val">0</span><button id="capoup">＋</button>
-    <button id="easy" title="Schlägt Kapo und Tonart mit den einfachsten Griffen vor">💡</button>
-  </div>
-  <div class="grp">
-    <button id="chords" class="on">🎼 Akkorde</button>
-    <button id="bigbtn" title="Große Akkord-Ansicht (Taste B)">🔎 Groß</button>
-    <button id="pagebtn" title="Seitenweise statt Scrollen (Taste P)">📄 Seiten</button>
-  </div>
-  <div class="grp" title="Auto-Scroll">
-    <button id="scroll">▶ Auto-Scroll</button>
+  <div class="grp seg" title="Auto-Scroll">
+    <button id="scroll" class="main">▶ Auto-Scroll</button>
     <button id="slower">−</button><span id="speed" class="val">30</span><button id="faster">＋</button>
   </div>
-  <div class="grp">
-    <button id="smaller">A−</button><button id="bigger">A+</button>
-  </div>
-  <div class="grp">
-    <button id="fav" title="Favorit">☆</button>
-    <button id="setl" title="Zur Setlist hinzufügen">＋ Setlist</button>
-    <button id="delsong" class="danger" title="Song aus der Bibliothek löschen">🗑</button>
-    <button id="notebtn" title="Notiz zum Song">📝</button>
-    <button id="simple" title="Schwere Akkorde vereinfachen (Aus / Einfach / Noch einfacher)">🪶 Einfach</button>
-    <button id="edit">✎</button>
-  </div>
+  <span class="sp"></span>
+  <button id="fav" class="ic" title="Favorit">☆</button>
+  <button id="morebtn" title="Weitere Funktionen">⋯ Mehr</button>
 </nav>
+<div id="morepanel" hidden>
+  <div class="mrow2"><span class="ml">Kapo</span><div class="seg"><button id="capodn">−</button><span id="capo" class="val">0</span><button id="capoup">＋</button></div><button id="easy" title="Schlägt Kapo und Tonart mit den einfachsten Griffen vor">💡 Einfachste Griffe</button><button id="simple" title="Schwere Akkorde vereinfachen">🪶 Einfach</button></div>
+  <div class="mrow2"><span class="ml">Ansicht</span><button id="chords" class="on">🎼 Akkorde</button><button id="bigbtn" title="Große Akkord-Ansicht (B)">🔎 Groß</button><button id="pagebtn" title="Seitenweise (P)">📄 Seiten</button><button id="focusbtn" title="Leisten ausblenden (F)">🎬 Fokus</button><div class="seg"><button id="smaller">A−</button><button id="bigger">A+</button></div></div>
+  <div class="mrow2"><span class="ml">Üben</span><button id="trainbtn">🏋 Akkordwechsel</button><button id="chfix">✎ Griffe anpassen</button><button id="harmbtn">🎶 Zweite Stimme</button></div>
+  <div class="mrow2" id="secrow" hidden><span class="ml">Springen</span><div id="secs"></div></div>
+  <div class="mrow2"><span class="ml">Song</span><button id="setl" title="Zur Setlist hinzufügen">＋ Setlist</button><button id="notebtn" title="Notiz, Stichworte, Schlagmuster">📝 Notiz</button><button id="edit">✎ Bearbeiten</button><button id="delsong" class="danger" title="Song aus der Bibliothek löschen">🗑 Löschen</button></div>
+</div>
 <div id="chordstrip" hidden></div>
 <div id="notebar" hidden></div>
 <div id="strumbar" hidden></div>
 <div id="toast" hidden></div>
+<div id="fpill" hidden><button id="fp-play">⏸</button><button id="fp-slow">−</button><span id="fp-speed" class="val"></span><button id="fp-fast">＋</button><button id="fp-exit" title="Leisten wieder einblenden">✕</button></div>
 
 <main id="library">
-  <input id="search" type="search" placeholder="Suchen … Titel, Interpret oder beides" autocomplete="off">
+  <input id="search" type="search" placeholder="Suchen … Titel, Interpret oder Thema" autocomplete="off">
   <div id="tabs">
-    <button data-tab="all" class="on">Alle</button>
-    <button data-tab="fav">★ Favoriten</button>
-    <button data-tab="set">Setlist</button>
-    <button data-tab="recent">🕘 Zuletzt</button>
-    <button id="random" title="Zufälliger Song aus der Liste">🎲 Zufall</button>
-    <button id="themebtn" title="Songs nach Thema wie Weihnachten oder Geburtstag holen">🎄 Themen</button>
-    <button id="listimp" title="Mehrere Songs per Namensliste holen">📋 Liste importieren</button>
+    <div class="seg tabseg">
+      <button data-tab="all" class="on">Alle</button>
+      <button data-tab="fav">★ Favoriten</button>
+      <button data-tab="set">Setlist</button>
+      <button data-tab="recent">Zuletzt</button>
+    </div>
+    <span class="sp"></span>
     <select id="sortsel" title="Sortierung"><option value="title">A–Z Titel</option><option value="artist">A–Z Interpret</option><option value="diff">Leicht → schwer</option></select>
     <select id="tagsel" title="Nach Stichwort filtern"></select>
+    <button id="discover">✨ Entdecken</button>
     <span id="count"></span>
+  </div>
+  <div id="discmenu" hidden>
+    <button id="random" title="Zufälliger Song aus der Liste">🎲 Zufälliger Song</button>
+    <button id="themebtn" title="Songs nach Thema wie Weihnachten oder Geburtstag holen">🎄 Themen (Weihnachten, Geburtstag …)</button>
+    <button id="listimp" title="Mehrere Songs per Namensliste holen">📋 Liste importieren</button>
   </div>
   <ul id="list"></ul>
 </main>
@@ -118,17 +114,17 @@
 <dialog id="setdlg">
   <form method="dialog" id="setform">
     <h2>Einstellungen</h2>
-    <div class="grid2">
+    <details open><summary>Anzeige</summary><div class="grid2">
       <label>Darstellung</label>
-      <select id="s-theme"><option value="dark">Dunkel</option><option value="light">Hell</option></select>
+      <select id="s-theme"><option value="dark">Dunkel</option><option value="light">Hell</option><option value="auto">Automatisch (Tag/Nacht)</option></select>
       <label>Instrument</label>
-      <select id="s-inst"><option value="uke">Ukulele</option><option value="bari">Bariton-Ukulele</option><option value="guitar">Gitarre</option></select>
-      <label>Kamin nach (Minuten ohne Eingabe)</label>
-      <input id="s-idle" type="number" min="1" max="120">
-      <label>Nachts nur schwarz von … bis</label>
-      <span class="two"><input id="s-nfrom" type="time"><input id="s-nto" type="time"></span>
-      <label>Kamin-Video: YouTube-Link (leer = eigene Videodatei)</label>
-      <input id="s-yt" type="url" placeholder="https://www.youtube.com/watch?v=…" autocomplete="off">
+      <select id="s-inst"><optgroup label="Ukulele"><option value="uke">Ukulele</option><option value="bari">Bariton-Ukulele</option></optgroup><optgroup label="Gitarre"><option value="guitar">Gitarre</option><option value="gdrop">Gitarre (Drop D)</option><option value="gdadgad">Gitarre (DADGAD)</option><option value="geb">Gitarre (Halbton tiefer)</option></optgroup></select>
+      <label>Leisten beim Auto-Scroll ausblenden</label>
+      <select id="s-focus"><option value="1">Ja (Tippen blendet ein)</option><option value="0">Nein</option></select>
+      <label>Duett-Farben (Sie / Er)</label>
+      <span class="two"><input id="s-csie" type="color"><input id="s-cer" type="color"></span>
+    </div></details>
+    <details><summary>Spielen</summary><div class="grid2">
       <label>Fußschalter / Bluetooth-Pedal</label>
       <select id="s-pedal"><option value="page">Blättern (Seite/Bildschirm)</option><option value="chord">Nächster Akkord (große Ansicht)</option><option value="off">Aus</option></select>
       <label>Einzählen vor Auto-Scroll</label>
@@ -137,23 +133,40 @@
       <select id="s-next"><option value="0">Aus</option><option value="1">Ein (5 Sek. Pause)</option></select>
       <label>Metronom mit Auto-Scroll starten</label>
       <select id="s-metroauto"><option value="0">Aus</option><option value="1">Ein</option></select>
-    </div>
-    <h3>Handy-Fernbedienung</h3>
-    <p id="s-remote" class="msg"></p>
-    <h3>Pi-Status</h3>
-    <p id="s-status" class="msg" style="white-space:pre-line"></p>
-    <h3>KI</h3>
-    <p class="msg">Zum Akkorde-Erzeugen wird ein Anthropic-API-Schlüssel gebraucht (console.anthropic.com). Er bleibt nur auf diesem Pi und wird nie wieder angezeigt. Pro Song fallen wenige Cent an.</p>
-    <input id="s-key" type="password" placeholder="API-Schlüssel (sk-ant-…)" autocomplete="off">
-    <div class="row"><button type="button" id="s-remove" class="danger">Schlüssel löschen</button></div>
-    <h3>Sicherung</h3>
-    <div class="row"><a id="s-backup" href="/api/backup" download class="btnlink">⬇ Sicherung herunterladen</a>
-      <label class="filebtn">⬆ Sicherung einspielen<input id="s-restore" type="file" accept=".zip" hidden></label></div>
-    <h3>Aktualisierung</h3>
-    <p id="s-ver" class="msg"></p>
-    <div class="row"><button type="button" id="s-check">Nach Update suchen</button><button type="button" id="s-update" disabled>⟳ Jetzt aktualisieren</button></div>
+    </div></details>
+    <details><summary>Kamin und Nacht</summary><div class="grid2">
+      <label>Kamin nach (Minuten ohne Eingabe)</label>
+      <input id="s-idle" type="number" min="1" max="120">
+      <label>Nachts nur schwarz von … bis</label>
+      <span class="two"><input id="s-nfrom" type="time"><input id="s-nto" type="time"></span>
+      <label>Kamin-Video: YouTube-Link (leer = eigene Videodatei)</label>
+      <input id="s-yt" type="url" placeholder="https://www.youtube.com/watch?v=…" autocomplete="off">
+    </div></details>
+    <details><summary>Handy und Pi</summary>
+      <p class="msg">Fernbedienung: Am Handy (gleiches WLAN) diese Adresse öffnen oder den Code scannen.</p>
+      <div id="s-qrbox"><div id="s-qr"></div><p id="s-remote" class="msg"></p></div>
+      <p id="s-status" class="msg" style="white-space:pre-line"></p>
+    </details>
+    <details><summary>KI</summary>
+      <p class="msg">Zum Akkorde-Erzeugen wird ein Anthropic-API-Schlüssel gebraucht (console.anthropic.com). Er bleibt nur auf diesem Pi und wird nie wieder angezeigt. Pro Song fallen wenige Cent an.</p>
+      <input id="s-key" type="password" placeholder="API-Schlüssel (sk-ant-…)" autocomplete="off">
+      <div class="row"><button type="button" id="s-remove" class="danger">Schlüssel löschen</button></div>
+    </details>
+    <details><summary>Bibliothek</summary>
+      <p class="msg">Die mitgelieferten Beispiel-Songs (teils nur eine Strophe) kannst du auf einmal entfernen. Songs, die du selbst angelegt oder bearbeitet hast, bleiben erhalten. Gelöschte Songs kommen bei Updates nicht wieder.</p>
+      <div class="row"><button type="button" id="s-bundled" class="danger">Beispiel-Songs entfernen</button></div>
+    </details>
+    <details><summary>Sicherung und Update</summary>
+      <div class="row"><a id="s-backup" href="/api/backup" download class="btnlink">⬇ Sicherung herunterladen</a>
+        <label class="filebtn">⬆ Sicherung einspielen<input id="s-restore" type="file" accept=".zip" hidden></label></div>
+      <p id="s-ver" class="msg"></p>
+      <div class="row"><button type="button" id="s-check">Nach Update suchen</button><button type="button" id="s-update" disabled>⟳ Jetzt aktualisieren</button></div>
+    </details>
+    <details><summary>Tastenkürzel</summary>
+      <p class="msg" style="line-height:1.7">Leertaste Auto-Scroll · ↑/↓ Tempo · ←/→ Setlist · T Tonart · B große Akkorde · P Seiten · F Fokus · [ / ] Abschnitt springen · Bild↓/Bild↑ Pedal · Esc zurück</p>
+    </details>
     <p id="s-msg" class="msg"></p>
-    <div class="row"><span class="sp"></span><button value="cancel" formnovalidate>Schließen</button><button id="s-save" value="ok">Speichern</button></div>
+    <div class="row"><span class="sp"></span><button value="cancel" formnovalidate>Schließen</button><button id="s-save" class="on" value="ok">Speichern</button></div>
   </form>
 </dialog>
 
@@ -171,6 +184,38 @@
   <p class="msg">Wähle ein Thema. Du bekommst eine Liste passender Lieder, die du vor dem Holen noch ändern kannst. Danach werden die Akkorde für jedes Lied im Internet gesucht.</p>
   <div id="theme-grid"></div>
   <div class="row"><span class="sp"></span><button id="theme-close">Schließen</button></div>
+</dialog>
+
+<dialog id="harmdlg">
+  <h2>Zweite Stimme</h2>
+  <p class="msg">Die Melodie kennt das Tool nicht, aber so kommt ihr trotzdem zu einer Harmonie: Die zweite Stimme singt meist eine <b>Terz</b> (zwei Töne der Tonleiter) über oder unter der Melodie und landet am Zeilenende auf einem Akkordton. Tippe auf die Töne, um sie anzuhören.</p>
+  <div id="h-chords"></div>
+  <div class="grid2" style="grid-template-columns:1fr">
+    <button id="h-ai">🤖 Hinweise je Zeile per KI einfügen (Terz darüber, Sext drunter …)</button>
+    <button id="h-clear">Hinweise wieder entfernen</button>
+    <button id="h-split">↔ Wechselgesang verteilen (Strophen abwechselnd Sie/Er, Refrain beide)</button>
+  </div>
+  <p id="h-msg" class="msg"></p>
+  <div class="row"><span class="sp"></span><button id="h-close">Schließen</button></div>
+</dialog>
+
+<dialog id="traindlg">
+  <h2>Akkordwechsel üben</h2>
+  <p class="msg">Zwei Akkorde im Takt abwechselnd. Ein Wechsel pro Anzahl Schläge, das Metronom klickt dazu.</p>
+  <div class="grid2"><label>Akkord A</label><select id="tr-a"></select><label>Akkord B</label><select id="tr-b"></select>
+    <label>Schläge pro Akkord</label><select id="tr-beats"><option>1</option><option>2</option><option selected>4</option></select>
+    <label>Tempo (BPM)</label><input id="tr-bpm" type="number" min="30" max="200" value="50">
+    <label>Alle 16 Wechsel +5 BPM</label><select id="tr-auto"><option value="1">Ja</option><option value="0">Nein</option></select></div>
+  <div id="tr-view"><div id="tr-now"></div><div id="tr-info" class="msg"></div></div>
+  <div class="row"><span class="sp"></span><button id="tr-close">Schließen</button><button id="tr-go" class="on">Start</button></div>
+</dialog>
+
+<dialog id="chdlg">
+  <h2>Griff anpassen</h2>
+  <p class="msg">Bund je Saite von tief nach hoch (x = nicht spielen, 0 = leer). Gilt für das gewählte Instrument.</p>
+  <div class="grid2"><label>Akkord</label><select id="ch-sel"></select></div>
+  <div id="ch-fr"></div><div id="ch-prev"></div>
+  <div class="row"><button id="ch-reset" class="danger">Zurücksetzen</button><span class="sp"></span><button id="ch-close">Schließen</button><button id="ch-save" class="on">Speichern</button></div>
 </dialog>
 
 <dialog id="notedlg">
@@ -211,6 +256,7 @@
 </div>
 
 <script src="themes.js"></script>
+<script src="qrcode.js"></script>
 <script src="chords.js"></script>
 <script src="fire.js"></script>
 <script src="tuner.js"></script>

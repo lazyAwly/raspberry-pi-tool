@@ -2,7 +2,7 @@ const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 
 let songs = [], current = null, tab = "all", selIdx = 0, editingId = null;
-let S = { favorites: [], setlist: [], prefs: {}, settings: { auto_next: 0, metro_auto: 0, video_url: "", instrument: "uke", idle_minutes: 5, night_from: "", night_to: "", pedal: "page", count_in: 0 } };
+let S = { favorites: [], setlist: [], prefs: {}, chords: {}, settings: { focus_auto: 1, col_sie: "#ff9ec4", col_er: "#8ec5ff", auto_next: 0, metro_auto: 0, video_url: "", instrument: "uke", idle_minutes: 5, night_from: "", night_to: "", pedal: "page", count_in: 0 } };
 let sortBy = localStorage.sortBy || "title", tagF = "", diffs = null, nextTimer = null, metroByScroll = false, curSpans = [], curIdx = -1;
 let paged = localStorage.paged === "1", page = 0, big = false, bigSeq = [], bigIdx = 0;
 const idleMs = () => (Number(params.get("idle")) || S.settings.idle_minutes || 5) * 60 * 1000; // ?idle=Minuten überschreibt
@@ -40,6 +40,7 @@ $("instrument").onchange = (e) => { applyInstrument(e.target.value); saveState()
 // ---------- Bibliothek ----------
 async function loadAll() {
   [songs, S] = await Promise.all([api("/api/songs"), api("/api/state")]);
+  S.chords = S.chords || {}; Chords.setCustom(S.chords); applyColors();
   applyInstrument(S.settings.instrument);
   const ids = new Set(songs.map((s) => s.id));
   S.favorites = S.favorites.filter((i) => ids.has(i));
@@ -111,7 +112,7 @@ function renderList() {
     }
   };
   if (!hits.length) {
-    const msg = tab === "set" ? "Die Setlist ist leer. Im Song auf „＋ Setlist“ tippen." : tab === "fav" ? "Noch keine Favoriten. Im Song auf ☆ tippen." : tab === "recent" ? "Noch nichts gespielt." : "Nichts gefunden. Über „＋ Neu“ einen Song hinzufügen.";
+    const msg = tab === "set" ? "Die Setlist ist leer. Im Song auf „＋ Setlist“ tippen." : tab === "fav" ? "Noch keine Favoriten. Im Song auf ☆ tippen." : tab === "recent" ? "Noch nichts gespielt." : "Nichts gefunden. Tipp: unten im Web suchen, über ✨ Entdecken Themenlisten holen oder mit „＋ Neu“ selbst anlegen.";
     ul.innerHTML = `<li class="empty">${msg}</li>`;
     webCard();
     return;
@@ -163,13 +164,51 @@ async function openSong(id) {
   $("speed").textContent = p.speed || 30;
 }
 
-function renderSong() {
-  const { lines, chords } = Chords.analyze(current.text, eff(), simp());
+// Duett-Marken (@Sie, @Er, @Beide) und Abschnitte (Refrain, Strophe …)
+function computeVoices(lines) {
   const MARK = /^\s*@(Ich|Er|Sie|Beide|Alle)\s*$/i;
   const vname = (l) => { const m = !l.chord && MARK.exec(l.text); return m ? m[1].toLowerCase().replace("ich", "er").replace("alle", "beide") : null; };
-  let curV = ""; const voice = lines.map((l) => { const v = vname(l); if (v) { curV = v; return "m:" + v; } return curV; });
+  let cur = "";
+  return { vname, voice: lines.map((l) => { const v = vname(l); if (v) { cur = v; return "m:" + v; } return cur; }) };
+}
+const SEC_RE = /^\s*[\[(]?\s*(intro|verse|vers|strophe|chorus|refrain|pre-?chorus|bridge|outro|solo|interlude|zwischenspiel|instrumental|ending|coda)\b[^\]\n]{0,24}[\])]?\s*:?\s*$/i;
+function sectionsOf(lines) { const r = []; lines.forEach((l, i) => { if (!l.chord && SEC_RE.test(l.text)) r.push({ line: i, name: l.text.replace(/[\[\]():]/g, "").trim() }); }); return r; }
+let curSecs = [];
+function drawSections(secs) {
+  curSecs = secs;
+  $("secrow").hidden = !secs.length;
+  $("secs").innerHTML = "";
+  secs.forEach((x, i) => { const b = document.createElement("button"); b.textContent = x.name; b.onclick = () => { jumpSection(i); $("morepanel").hidden = true; }; $("secs").append(b); });
+}
+function jumpSection(i) {
+  const x = curSecs[i];
+  if (!x) return;
+  if (paged) {
+    const blk = [...$("tab").children].find((b) => Number(b.dataset.l) >= x.line);
+    if (!blk) return;
+    const { step } = pageGeom();
+    page = Math.max(0, Math.floor((blk.getBoundingClientRect().left - $("tab").getBoundingClientRect().left + 5) / step));
+    layoutPaged();
+  } else {
+    const el = curSpans[x.line], v = $("viewer");
+    if (el) v.scrollTo({ top: v.scrollTop + el.getBoundingClientRect().top - v.getBoundingClientRect().top - 24, behavior: "smooth" });
+  }
+}
+function stepSection(d) {
+  if (!curSecs.length) return;
+  const v = $("viewer"), y = v.getBoundingClientRect().top + 60;
+  let cur = -1;
+  if (!paged) curSecs.forEach((x, i) => { if (curSpans[x.line] && curSpans[x.line].getBoundingClientRect().top <= y) cur = i; });
+  else cur = curSecs.reduce((a, x, i) => { const b = [...$("tab").children].find((c) => Number(c.dataset.l) >= x.line); return b && b.getBoundingClientRect().left < v.getBoundingClientRect().left + 20 ? i : a; }, -1);
+  jumpSection(Math.max(0, Math.min(curSecs.length - 1, cur + d)));
+}
+
+function renderSong() {
+  const { lines, chords } = Chords.analyze(current.text, eff(), simp());
+  const { vname, voice } = computeVoices(lines);
+  const secs = sectionsOf(lines); drawSections(secs);
   const ICON = { sie: "👩 Sie", er: "👨 Er", beide: "👫 Beide" };
-  const html = (l) => (vname(l) ? ICON[vname(l)] : l.chord ? l.text.split(/(\s+)/).map((t) => (Chords.parse(t) ? `<span class="c">${t}</span>` : esc(t))).join("") : esc(l.text));
+  const html = (l) => (!l.chord && l.text.startsWith("~") ? `<span class="hm">↳ ${esc(l.text.replace(/^~\s*/, ""))}</span>` : vname(l) ? ICON[vname(l)] : l.chord ? l.text.split(/(\s+)/).map((t) => (Chords.parse(t) ? `<span class="c">${t}</span>` : esc(t))).join("") : esc(l.text));
   const cls = (i) => (voice[i].startsWith("m:") ? "vm v-" + voice[i].slice(2) : voice[i] ? "v-" + voice[i] : "");
   $("viewer").classList.toggle("paged", paged);
   if (paged) {
@@ -179,9 +218,9 @@ function renderSong() {
     for (let i = 0; i < lines.length; i++) {
       const l = lines[i];
       if (blank(l)) continue;
-      else if (isTab(l)) { let g = [html(l)]; const k = i; while (i + 1 < lines.length && isTab(lines[i + 1])) g.push(html(lines[++i])); out.push(`<div class="blk ${cls(k)}">${g.join("\n")}</div>`); }
-      else if (l.chord && lines[i + 1] && !lines[i + 1].chord && !blank(lines[i + 1]) && !isTab(lines[i + 1])) { out.push(`<div class="blk ${cls(i)}">${html(l)}\n${html(lines[i + 1])}</div>`); i++; }
-      else out.push(`<div class="blk ${cls(i)}">${html(l)}</div>`);
+      else if (isTab(l)) { let g = [html(l)]; const k = i; while (i + 1 < lines.length && isTab(lines[i + 1])) g.push(html(lines[++i])); out.push(`<div class="blk ${cls(k)}" data-l="${k}">${g.join("\n")}</div>`); }
+      else if (l.chord && lines[i + 1] && !lines[i + 1].chord && !blank(lines[i + 1]) && !isTab(lines[i + 1])) { out.push(`<div class="blk ${cls(i)}" data-l="${i}">${html(l)}\n${html(lines[i + 1])}</div>`); i++; }
+      else out.push(`<div class="blk ${cls(i)}" data-l="${i}">${html(l)}</div>`);
     }
     $("tab").innerHTML = out.join("");
   } else $("tab").innerHTML = lines.map((l, i) => `<span class="ln ${cls(i)}" data-c="${l.chord ? 1 : 0}">${html(l)}\n</span>`).join("");
@@ -219,7 +258,7 @@ function setView(song) {
   $("songbar").hidden = !song;
   $("back").hidden = !song;
   if (!song) {
-    stopScroll(); closeBig(); $("pageinfo").hidden = true; current = null; $("title").textContent = "🎵 Ukulele"; $("chordstrip").hidden = true;
+    stopScroll(); closeBig(); setFocus(false); $("morepanel").hidden = true; $("pageinfo").hidden = true; current = null; $("title").textContent = "🎵 Ukulele"; $("chordstrip").hidden = true;
     renderList(); $("search").focus();
   }
 }
@@ -258,12 +297,13 @@ function openBig() {
   if (!current) return;
   stopScroll();
   const { lines } = Chords.analyze(current.text, eff(), simp());
+  const vo = computeVoices(lines).voice;
   bigSeq = [];
   lines.forEach((l, i) => {
     if (!l.chord) return;
     let lyric = "";
-    for (let j = i + 1; j < lines.length && !lines[j].chord; j++) if (lines[j].text.trim() && !/^\s*@\w+\s*$/.test(lines[j].text)) { lyric = lines[j].text.trim(); break; }
-    for (const tok of l.text.trim().split(/\s+/)) if (Chords.parse(tok)) bigSeq.push({ chord: tok, lyric });
+    for (let j = i + 1; j < lines.length && !lines[j].chord; j++) if (lines[j].text.trim() && !/^\s*@\w+\s*$/.test(lines[j].text) && !lines[j].text.startsWith("~")) { lyric = lines[j].text.trim(); break; }
+    for (const tok of l.text.trim().split(/\s+/)) if (Chords.parse(tok)) bigSeq.push({ chord: tok, lyric, v: vo[i] && !vo[i].startsWith("m:") ? vo[i] : "" });
   });
   bigIdx = 0; big = true;
   $("bigview").hidden = false;
@@ -275,7 +315,7 @@ function drawBig() {
   const c = bigSeq[bigIdx], n = bigSeq[bigIdx + 1];
   $("big-now").innerHTML = Chords.diagram(c.chord);
   $("big-next").innerHTML = n ? "Danach: " + Chords.diagram(n.chord) : "— Ende —";
-  $("big-lyric").textContent = c.lyric;
+  $("big-lyric").textContent = c.lyric; $("big-lyric").className = c.v ? "v-" + c.v : "";
   $("big-info").textContent = `${bigIdx + 1} / ${bigSeq.length}  ·  Tippen oder Pedal = weiter, Esc = zurück`;
 }
 function bigStep(d) { bigIdx = Math.max(0, Math.min(bigSeq.length - 1, bigIdx + d)); drawBig(); }
@@ -322,12 +362,13 @@ function goSetlist(d) {
 const speed = () => pref(current.id).speed || 30;
 function setSpeed(f) {
   const v = Math.min(300, Math.max(5, Math.round(speed() * f) + (f > 1 ? 1 : f < 1 ? -1 : 0)));
-  pref(current.id).speed = v; $("speed").textContent = v; saveState();
+  pref(current.id).speed = v; $("speed").textContent = v; $("fp-speed").textContent = v; saveState();
 }
 function stopScroll() {
   scrolling = false; clearInterval(scrollTimer); clearInterval(countdown); Metronome.cancelCountIn();
   if (metroByScroll) { Metronome.end(); metroByScroll = false; }
-  $("scroll").classList.remove("on"); $("scroll").textContent = "▶ Auto-Scroll";
+  $("scroll").classList.remove("on"); $("scroll").textContent = "▶ Auto-Scroll"; $("fp-play").textContent = "▶";
+  if (focusByScroll) setFocus(false);
 }
 function startScroll() {
   if (paged) setPaged(false);
@@ -347,7 +388,8 @@ function startScroll() {
   }, 1000);
 }
 function beginScroll() {
-  $("scroll").textContent = "⏸ Auto-Scroll";
+  $("scroll").textContent = "⏸ Auto-Scroll"; $("fp-play").textContent = "⏸";
+  if (S.settings.focus_auto && !document.body.classList.contains("focus")) { setFocus(true); focusByScroll = true; }
   if (S.settings.metro_auto && !Metronome.running) { Metronome.begin(); metroByScroll = true; }
   const v = $("viewer");
   let acc = 0;
@@ -492,7 +534,7 @@ async function webSearch(q) {
   if (!$("webdlg").open) $("webdlg").showModal();
   try {
     const res = await api(`/api/search?q=${encodeURIComponent(q)}&instrument=${S.settings.instrument}`);
-    $("web-msg").textContent = res.length ? "Seite antippen: Der Text wird geladen und zum Prüfen angezeigt. (Mit ★ markierte Seiten sind Akkord-Seiten.)" : "Keine Treffer.";
+    $("web-msg").textContent = res.length ? "Seite antippen: Der Text wird geladen und zum Prüfen angezeigt. (Mit ★ markierte Seiten sind Akkord-Seiten.)" : "Keine Treffer. Tipp: nur den Interpreten oder nur den Titel eingeben, oder mit „＋ Neu“ selbst anlegen.";
     for (const r of res) {
       const li = document.createElement("li");
       li.innerHTML = '<div class="t"></div><div class="h"></div><div class="sn"></div>';
@@ -502,7 +544,7 @@ async function webSearch(q) {
       li.onclick = () => importResult(r, q);
       $("web-list").append(li);
     }
-  } catch (e) { $("web-msg").textContent = "Fehler: " + e.message; }
+  } catch (e) { $("web-msg").textContent = "Fehler: " + e.message + (/erreichbar|Abruf/.test(e.message) ? " – Hat der Pi gerade Internet?" : ""); }
 }
 async function importResult(r, q) {
   $("web-msg").textContent = "Lade Seite …";
@@ -515,7 +557,10 @@ async function importResult(r, q) {
     $("f-text").value = d.text;
     $("f-url").value = r.url;
     const chordLines = d.text.split("\n").filter((l) => Chords.isChordLine(l)).length;
-    $("f-msg").textContent = chordLines ? "Geladen. Bitte prüfen, Titel anpassen und speichern." : "Geladen, aber ohne erkennbare Akkorde (nur Text?). Mit „🤖 Akkorde mit KI erzeugen“ kannst du Akkorde ergänzen lassen.";
+    const an = Chords.analyze(d.text).chords, key = (t) => t.toLowerCase().replace(/[^a-z0-9äöüß]/g, "");
+    const dup = songs.find((s) => key(s.title) === key(d.title || q) || (key(s.title).length > 4 && key(d.title || q).includes(key(s.title))));
+    const lvl = an.length ? ((c) => (c < 2.3 ? "leicht" : c < 3.6 ? "mittel" : "schwer"))(cost(an) / an.length) : "";
+    $("f-msg").textContent = chordLines ? `Geladen. ${an.length} Akkorde (${an.slice(0, 6).join(" ")}${an.length > 6 ? " …" : ""}), Schwierigkeit: ${lvl}.${dup ? ` ⚠ Ähnlicher Titel schon vorhanden: „${dup.title}“.` : ""} Bitte prüfen und speichern.` : "Geladen, aber ohne erkennbare Akkorde (nur Text?). Mit „🤖 Akkorde mit KI erzeugen“ kannst du Akkorde ergänzen lassen.";
   } catch (e) { $("web-msg").textContent = "Diese Seite lässt sich nicht laden (" + e.message + "). Bitte eine andere wählen."; }
 }
 $("web-close").onclick = () => $("webdlg").close();
@@ -539,7 +584,7 @@ $("f-ai").onclick = async () => {
 const fillSettings = () => {
   const c = S.settings;
   $("s-inst").value = c.instrument; $("s-idle").value = c.idle_minutes; $("s-nfrom").value = c.night_from; $("s-nto").value = c.night_to;
-  $("s-theme").value = localStorage.theme || "dark"; $("s-pedal").value = c.pedal; $("s-yt").value = c.video_url; $("s-next").value = c.auto_next; $("s-metroauto").value = c.metro_auto; $("s-count").value = c.count_in;
+  $("s-theme").value = localStorage.theme || "dark"; $("s-focus").value = c.focus_auto; $("s-csie").value = c.col_sie; $("s-cer").value = c.col_er; $("s-pedal").value = c.pedal; $("s-yt").value = c.video_url; $("s-next").value = c.auto_next; $("s-metroauto").value = c.metro_auto; $("s-count").value = c.count_in;
 };
 $("btn-settings").onclick = async () => {
   $("s-key").value = ""; fillSettings();
@@ -551,7 +596,10 @@ $("btn-settings").onclick = async () => {
     api("/api/status").then((st) => {
       $("s-status").textContent = [st.host && `Name: ${st.host}`, st.ip && `IP-Adresse: ${st.ip}`, st.temp != null && `Temperatur: ${st.temp} °C`, st.wifi && `WLAN-Signal: ${Math.round(st.wifi.quality / st.wifi.of * 100)} %`, st.disk_total_gb && `Speicher frei: ${st.disk_free_gb} von ${st.disk_total_gb} GB`, st.uptime_h != null && `Läuft seit: ${st.uptime_h} Std.`].filter(Boolean).join("\n");
       const port = location.port ? ":" + location.port : "";
-      $("s-remote").textContent = `Am Handy im gleichen WLAN öffnen: http://${st.host || "ukulele"}.local${port}/remote.html` + (st.ip ? `  (oder http://${st.ip}${port}/remote.html)` : "");
+      const url = st.ip ? `http://${st.ip}${port}/remote.html` : `http://${st.host || "ukulele"}.local${port}/remote.html`;
+      $("s-remote").textContent = `${url}` + (st.ip ? `\noder http://${st.host}.local${port}/remote.html` : "");
+      $("s-remote").style.whiteSpace = "pre-line";
+      try { const q = qrcode(0, "M"); q.addData(url); q.make(); $("s-qr").innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); } catch {}
     }).catch(() => {});
     const v = await api("/api/version");
     $("s-ver").textContent = v.version ? `Installierte Version: ${v.version}` : "Installierte Version: unbekannt";
@@ -561,13 +609,21 @@ $("setform").onsubmit = async (e) => {
   if (e.submitter?.value !== "ok") return;
   const c = S.settings;
   c.instrument = $("s-inst").value; c.idle_minutes = Math.max(1, Math.min(120, Number($("s-idle").value) || 5));
-  c.night_from = $("s-nfrom").value; c.night_to = $("s-nto").value; localStorage.theme = $("s-theme").value; document.documentElement.dataset.theme = $("s-theme").value;
+  c.night_from = $("s-nfrom").value; c.night_to = $("s-nto").value; localStorage.theme = $("s-theme").value; applyTheme();
+  c.focus_auto = Number($("s-focus").value); c.col_sie = $("s-csie").value; c.col_er = $("s-cer").value; applyColors();
   c.pedal = $("s-pedal").value; c.auto_next = Number($("s-next").value); c.metro_auto = Number($("s-metroauto").value);
   const yt = $("s-yt").value.trim();
   if (yt && !Fireplace.embedUrl(yt)) { alert("Der YouTube-Link wird nicht erkannt."); e.preventDefault(); return; }
   c.video_url = yt; c.count_in = Number($("s-count").value) || 0;
   applyInstrument(c.instrument); saveState(); if (current) renderSong();
   if ($("s-key").value.trim()) await post("/api/config", { anthropic_key: $("s-key").value.trim() });
+};
+$("s-bundled").onclick = async () => {
+  const n = (await api("/api/bundled")).count;
+  if (!n) return ($("s-msg").textContent = "Keine unveränderten Beispiel-Songs mehr vorhanden.");
+  if (!confirm(`${n} mitgelieferte Beispiel-Songs wirklich entfernen? Eigene und bearbeitete Songs bleiben.`)) return;
+  const r = await post("/api/bundled-delete", {});
+  await loadAll(); $("s-msg").textContent = `${r.deleted} Songs entfernt.`;
 };
 $("s-remove").onclick = async () => { await post("/api/config", { anthropic_key: "" }); $("s-msg").textContent = "Schlüssel gelöscht."; };
 $("s-restore").onchange = async (e) => {
@@ -724,6 +780,9 @@ addEventListener("keydown", (e) => {
     if (mode === "chord") openBig(); else turnPage(d);
   }
   else if (e.key === "b" || e.key === "B") openBig();
+  else if (e.key === "f" || e.key === "F") setFocus(!document.body.classList.contains("focus"));
+  else if (e.key === "[") stepSection(-1);
+  else if (e.key === "]") stepSection(1);
   else if (e.key === "p" || e.key === "P") setPaged(!paged);
   else if (e.key === "Escape" || e.key === "Backspace") setView(false);
   else if (e.key === " ") { e.preventDefault(); toggleScroll(); }
@@ -735,6 +794,160 @@ addEventListener("keydown", (e) => {
   else if (e.key === "ArrowLeft") goSetlist(-1);
   else if (e.key === "t" || e.key === "T") transpose(e.shiftKey ? -1 : 1);
 });
+
+// ---------- Darstellung, Fokus, Menüs ----------
+function applyTheme() {
+  let t = localStorage.theme || "dark";
+  if (t === "auto") { const h = new Date().getHours(); t = h >= 7 && h < 19 ? "light" : "dark"; }
+  document.documentElement.dataset.theme = t;
+}
+setInterval(applyTheme, 5 * 60 * 1000);
+function applyColors() {
+  document.documentElement.style.setProperty("--v-sie", S.settings.col_sie);
+  document.documentElement.style.setProperty("--v-er", S.settings.col_er);
+}
+let focusByScroll = false;
+function setFocus(on) {
+  if (!current && on) return;
+  document.body.classList.toggle("focus", on);
+  $("fpill").hidden = !on;
+  if (on) { $("fp-speed").textContent = speed(); $("fp-play").textContent = scrolling ? "⏸" : "▶"; $("morepanel").hidden = true; }
+  else focusByScroll = false;
+  if (paged && current) setTimeout(layoutPaged, 0);
+}
+$("focusbtn").onclick = () => setFocus(true);
+$("fp-exit").onclick = () => setFocus(false);
+$("fp-play").onclick = toggleScroll;
+$("fp-slow").onclick = () => setSpeed(0.8);
+$("fp-fast").onclick = () => setSpeed(1.25);
+$("viewer").addEventListener("click", () => { if (document.body.classList.contains("focus") && !getSelection().toString()) setFocus(false); });
+$("morebtn").onclick = (e) => { e.stopPropagation(); $("morepanel").hidden = !$("morepanel").hidden; if (paged) setTimeout(layoutPaged, 0); };
+$("discover").onclick = (e) => { e.stopPropagation(); $("discmenu").hidden = !$("discmenu").hidden; };
+document.addEventListener("click", (e) => {
+  if (!$("morepanel").hidden && !$("morepanel").contains(e.target) && e.target !== $("morebtn")) { $("morepanel").hidden = true; if (paged) setTimeout(layoutPaged, 0); }
+  if (!$("discmenu").hidden && !$("discmenu").contains(e.target) || (e.target.closest && e.target.closest("#discmenu button"))) $("discmenu").hidden = true;
+});
+$("chordstrip").onclick = (e) => { const svg = e.target.closest("svg"); if (svg) Chords.play(svg.getAttribute("aria-label")); };
+// Wischen: Seite blättern bzw. Setlist vor/zurück
+let tx = 0, ty = 0;
+$("viewer").addEventListener("touchstart", (e) => { tx = e.touches[0].clientX; ty = e.touches[0].clientY; }, { passive: true });
+$("viewer").addEventListener("touchend", (e) => {
+  const dx = e.changedTouches[0].clientX - tx, dy = e.changedTouches[0].clientY - ty;
+  if (Math.abs(dx) < 90 || Math.abs(dy) > 60 || !current) return;
+  if (paged) turnPage(dx < 0 ? 1 : -1); else if (S.setlist.includes(current.id)) goSetlist(dx < 0 ? 1 : -1);
+}, { passive: true });
+
+// ---------- Zweite Stimme ----------
+async function saveCurrentText(text) {
+  await post("/api/songs", { id: current.id, title: current.title, artist: current.artist, text });
+  const keep = { t: current.transpose }; current = await api("/api/songs/" + current.id); current.transpose = keep.t; renderSong();
+}
+$("harmbtn").onclick = () => {
+  $("morepanel").hidden = true; $("h-msg").textContent = "";
+  const box = $("h-chords"); box.innerHTML = "";
+  for (const c of Chords.analyze(current.text, eff(), simp()).chords) {
+    const t = Chords.tones(c), row = document.createElement("div");
+    row.className = "hc"; row.innerHTML = `<b>${esc(c)}</b>`;
+    for (const x of t) { const b = document.createElement("button"); b.textContent = "▶ " + x.name; b.onclick = () => Chords.playTone(x.pc); row.append(b); }
+    const all = document.createElement("button"); all.textContent = "Alle"; all.onclick = () => t.forEach((x, i) => Chords.playTone(x.pc, i * 0.45, 0.9)); row.append(all);
+    box.append(row);
+  }
+  $("harmdlg").showModal();
+};
+$("h-close").onclick = () => $("harmdlg").close();
+$("h-clear").onclick = async () => { await saveCurrentText(current.text.split("\n").filter((l) => !l.startsWith("~")).join("\n")); $("h-msg").textContent = "Hinweise entfernt."; };
+$("h-ai").onclick = async () => {
+  $("h-ai").disabled = true; $("h-msg").textContent = "KI arbeitet … (bis zu einer Minute)";
+  try {
+    const r = await post("/api/ai-harmony", { title: current.title, artist: current.artist, text: current.text });
+    await saveCurrentText(r.text);
+    $("h-msg").textContent = "✓ Hinweise stehen jetzt unter den Textzeilen (kursiv). Es sind Vorschläge, probiert sie aus.";
+  } catch (e) { $("h-msg").textContent = "Fehler: " + e.message; }
+  $("h-ai").disabled = false;
+};
+$("h-split").onclick = async () => {
+  const lines = current.text.split("\n").filter((l) => !/^\s*@(Ich|Er|Sie|Beide|Alle)\s*$/i.test(l));
+  const hasSec = lines.some((l) => SEC_RE.test(l) && !Chords.isChordLine(l));
+  const starts = new Set();
+  lines.forEach((l, i) => { if (hasSec ? SEC_RE.test(l) && !Chords.isChordLine(l) : l.trim() && (i === 0 || !lines[i - 1].trim())) starts.add(i); });
+  let n = 0; const out = [];
+  lines.forEach((l, i) => {
+    if (starts.has(i)) { const chorus = /chorus|refrain/i.test(l); out.push("@" + (chorus ? "Beide" : n++ % 2 ? "Er" : "Sie")); }
+    out.push(l);
+  });
+  await saveCurrentText(out.join("\n"));
+  $("h-msg").textContent = "✓ Verteilt. Die Marken (@Sie, @Er, @Beide) kannst du im Song-Editor ändern.";
+};
+
+// ---------- Akkordwechsel üben ----------
+let tr = null;
+function chordOptions(sel, keep) {
+  const cs = Chords.analyze(current.text, eff(), simp()).chords;
+  sel.innerHTML = cs.map((c) => `<option>${esc(c)}</option>`).join("");
+  if (keep && cs.includes(keep)) sel.value = keep;
+  return cs;
+}
+function trainStop() {
+  if (!tr) return;
+  clearInterval(tr.timer); Metronome.end(); tr = null; $("tr-go").textContent = "Start"; $("tr-go").classList.add("on");
+}
+function trainDraw() {
+  const c = [$("tr-a").value, $("tr-b").value][tr.idx];
+  $("tr-now").innerHTML = Chords.diagram(c);
+  $("tr-info").textContent = `${tr.n} Wechsel · ${Metronome.bpm} BPM`;
+}
+$("trainbtn").onclick = () => {
+  $("morepanel").hidden = true;
+  const cs = chordOptions($("tr-a")); chordOptions($("tr-b"));
+  if (cs.length < 2) return alert("In diesem Song gibt es weniger als zwei verschiedene Akkorde.");
+  $("tr-b").selectedIndex = 1; $("tr-bpm").value = Metronome.bpm > 30 && Metronome.bpm < 120 ? Metronome.bpm : 50;
+  $("tr-now").innerHTML = Chords.diagram(cs[0]); $("tr-info").textContent = "";
+  $("traindlg").showModal();
+};
+$("tr-go").onclick = () => {
+  if (tr) return trainStop();
+  const beats = Number($("tr-beats").value);
+  Metronome.setBpm(Number($("tr-bpm").value) || 50);
+  Metronome.begin();
+  tr = { idx: 0, n: 0, timer: null };
+  const tick = () => { tr.idx ^= 1; tr.n++; if ($("tr-auto").value === "1" && tr.n % 16 === 0) { Metronome.setBpm(Metronome.bpm + 5); restart(); } trainDraw(); };
+  const restart = () => { clearInterval(tr.timer); tr.timer = setInterval(tick, (60000 / Metronome.bpm) * beats); };
+  restart(); trainDraw();
+  $("tr-go").textContent = "Stopp"; $("tr-go").classList.remove("on");
+};
+$("tr-close").onclick = () => { trainStop(); $("traindlg").close(); };
+$("traindlg").addEventListener("close", trainStop);
+
+// ---------- Griffe anpassen ----------
+function chDraw() {
+  const tok = $("ch-sel").value;
+  const f = [...$("ch-fr").children].map((i) => (/^[xX-]?$/.test(i.value.trim()) ? -1 : parseInt(i.value, 10)));
+  const prev = Chords.voicing(tok);
+  $("ch-prev").innerHTML = Chords.diagram(tok);
+  return f;
+}
+function chLoad() {
+  const tok = $("ch-sel").value, v = Chords.voicing(tok) || [];
+  $("ch-fr").innerHTML = Chords.INSTRUMENTS[Chords.instrument].open.map((_, i) => `<input inputmode="numeric" maxlength="2" value="${v[i] == null ? "" : v[i] < 0 ? "x" : v[i]}">`).join("");
+  chDraw();
+}
+$("chfix").onclick = () => { $("morepanel").hidden = true; if (!chordOptions($("ch-sel")).length) return alert("Dieser Song hat keine Akkorde."); chLoad(); $("chdlg").showModal(); };
+$("ch-sel").onchange = chLoad;
+$("ch-fr").oninput = () => {
+  const tok = $("ch-sel").value, f = [...$("ch-fr").children].map((i) => (/^[xX-]?$/.test(i.value.trim()) ? -1 : parseInt(i.value, 10)));
+  if (f.every((x) => Number.isInteger(x) && x >= -1 && x <= 15)) { Chords.setCustom({ ...S.chords, [Chords.instrument]: { ...(S.chords[Chords.instrument] || {}), [tok]: f } }); $("ch-prev").innerHTML = Chords.diagram(tok); }
+};
+$("ch-save").onclick = () => {
+  const tok = $("ch-sel").value, f = [...$("ch-fr").children].map((i) => (/^[xX-]?$/.test(i.value.trim()) ? -1 : parseInt(i.value, 10)));
+  if (!f.every((x) => Number.isInteger(x) && x >= -1 && x <= 15)) return alert("Bitte Zahlen von 0 bis 15 oder x eintragen.");
+  (S.chords[Chords.instrument] = S.chords[Chords.instrument] || {})[tok] = f;
+  Chords.setCustom(S.chords); saveState(); $("chdlg").close(); renderSong();
+};
+$("ch-reset").onclick = () => {
+  const m = S.chords[Chords.instrument]; if (m) delete m[$("ch-sel").value];
+  Chords.setCustom(S.chords); saveState(); chLoad(); renderSong();
+};
+$("ch-close").onclick = () => { Chords.setCustom(S.chords); $("chdlg").close(); renderSong(); };
 
 // ---------- Fernbedienung (nur auf dem Pi-Bildschirm) und Update-Hinweis ----------
 const isDisplay = params.has("idle") || params.has("display");
@@ -748,7 +961,7 @@ if (isDisplay) {
     if (!current) return;
     ({ scroll: toggleScroll, faster: () => setSpeed(1.25), slower: () => setSpeed(0.8), tup: () => transpose(1), tdown: () => transpose(-1),
       next: () => goSetlist(1), prev: () => goSetlist(-1), big: () => (big ? closeBig() : openBig()), pagenext: () => (big ? bigStep(1) : turnPage(1)),
-      pageprev: () => (big ? bigStep(-1) : turnPage(-1)), simple: () => $("simple").click(), capoup: () => $("capoup").click(), capodown: () => $("capodn").click() })[c]?.();
+      pageprev: () => (big ? bigStep(-1) : turnPage(-1)), secnext: () => stepSection(1), secprev: () => stepSection(-1), focus: () => setFocus(!document.body.classList.contains("focus")), simple: () => $("simple").click(), capoup: () => $("capoup").click(), capodown: () => $("capodn").click() })[c]?.();
   };
   setInterval(async () => {
     try {

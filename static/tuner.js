@@ -10,6 +10,9 @@ const Tuner = (() => {
     uke: [["G", 392.0], ["C", 261.63], ["E", 329.63], ["A", 440.0]],
     bari: [["D", 146.83], ["G", 196.0], ["B", 246.94], ["E", 329.63]],
     guitar: [["E", 82.41], ["A", 110.0], ["D", 146.83], ["G", 196.0], ["B", 246.94], ["E", 329.63]],
+    gdrop: [["D", 73.42], ["A", 110.0], ["D", 146.83], ["G", 196.0], ["B", 246.94], ["E", 329.63]],
+    gdadgad: [["D", 73.42], ["A", 110.0], ["D", 146.83], ["G", 196.0], ["A", 220.0], ["D", 293.66]],
+    geb: [["Eb", 77.78], ["Ab", 103.83], ["Db", 138.59], ["Gb", 185.0], ["Bb", 233.08], ["Eb", 311.13]],
   };
   let inst = "uke", targets = [], strings = [];
   function build() {
@@ -17,7 +20,7 @@ const Tuner = (() => {
     stringsBox.innerHTML = targets.map(([n], i) => `<span data-i="${i}">${n}</span>`).join("");
     strings = [...stringsBox.children];
     lowG.parentElement.hidden = inst !== "uke";
-    document.getElementById("tuner-title").textContent = "Stimmgerät – " + { uke: "Ukulele", bari: "Bariton", guitar: "Gitarre" }[inst];
+    document.getElementById("tuner-title").textContent = "Stimmgerät – " + ({ uke: "Ukulele", bari: "Bariton", guitar: "Gitarre", gdrop: "Gitarre Drop D", gdadgad: "Gitarre DADGAD", geb: "Gitarre ½ Ton tiefer" })[inst];
   }
   lowG.onchange = build;
   let ctx, stream, analyser, buf, raf = 0;

@@ -2,9 +2,12 @@
 const Chords = (() => {
   // Leersaiten als Halbtöne (tief -> hoch). Ukulele G4 C4 E4 A4, Bariton D3 G3 B3 E4, Gitarre E2 A2 D3 G3 B3 E4
   const INSTRUMENTS = {
-    uke: { name: "Ukulele", open: [7, 0, 4, 9], maxFret: 5 },
-    bari: { name: "Bariton-Ukulele", open: [2, 7, 11, 4], maxFret: 5 },
-    guitar: { name: "Gitarre", open: [4, 9, 2, 7, 11, 4], maxFret: 7 },
+    uke: { name: "Ukulele", open: [7, 0, 4, 9], midi: [67, 60, 64, 69], maxFret: 5 },
+    bari: { name: "Bariton-Ukulele", open: [2, 7, 11, 4], midi: [50, 55, 59, 64], maxFret: 5 },
+    guitar: { name: "Gitarre", open: [4, 9, 2, 7, 11, 4], midi: [40, 45, 50, 55, 59, 64], maxFret: 7 },
+    gdrop: { name: "Gitarre (Drop D)", open: [2, 9, 2, 7, 11, 4], midi: [38, 45, 50, 55, 59, 64], maxFret: 7 },
+    gdadgad: { name: "Gitarre (DADGAD)", open: [2, 9, 2, 7, 9, 2], midi: [38, 45, 50, 55, 57, 62], maxFret: 7 },
+    geb: { name: "Gitarre (Halbton tiefer)", open: [3, 8, 1, 6, 10, 3], midi: [39, 44, 49, 54, 58, 63], maxFret: 7 },
   };
   let inst = "uke";
   const OPEN = () => INSTRUMENTS[inst].open;
@@ -47,10 +50,12 @@ const Chords = (() => {
     "6:": G("244322"), "6:m": G("244222"), "7:": G("320033"), "7:m": G("355333"), "0:m": G("x35543"),
     "0:add9": G("x32030"), "8:": G("466544"), "9:m7": G("x02010"), "4:m7": G("022030"),
   };
-  let cache = {};
+  let cache = {}, custom = {};
+  function setCustom(m) { custom = m || {}; cache = {}; }
   function voicing(tok) {
     const key = inst + tok;
     if (key in cache) return cache[key];
+    if (custom[inst] && custom[inst][tok]) return (cache[key] = custom[inst][tok]);
     const c = parse(tok);
     if (!c) return (cache[key] = null);
     const k = c.root + ":" + c.q;
@@ -173,8 +178,46 @@ const Chords = (() => {
     return { lines, chords };
   }
 
+  // Akkord anspielen (Web Audio, gezupft von tief nach hoch)
+  let actx = null;
+  function play(tok) {
+    const f = voicing(tok);
+    if (!f) return;
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    actx.resume();
+    const base = INSTRUMENTS[inst].midi, t0 = actx.currentTime + 0.02;
+    let i = 0;
+    f.forEach((fr, s) => {
+      if (fr < 0) return;
+      const hz = 440 * Math.pow(2, (base[s] + fr - 69) / 12), t = t0 + i++ * 0.045;
+      const o = actx.createOscillator(), o2 = actx.createOscillator(), g = actx.createGain(), lp = actx.createBiquadFilter();
+      o.type = "triangle"; o2.type = "sine"; o.frequency.value = hz; o2.frequency.value = hz * 2;
+      lp.type = "lowpass"; lp.frequency.setValueAtTime(hz * 6, t); lp.frequency.exponentialRampToValueAtTime(hz * 1.5, t + 1.2);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.6);
+      o.connect(lp); o2.connect(lp); lp.connect(g).connect(actx.destination);
+      o.start(t); o2.start(t); o.stop(t + 1.7); o2.stop(t + 1.7);
+    });
+  }
+
+  // Töne eines Akkords (für die Stimm-Hilfe der zweiten Stimme) und einzelne Töne anspielen
+  function tones(tok) {
+    const c = parse(tok);
+    if (!c) return [];
+    const names = c.flat ? NAMES_FLAT : NAMES;
+    return [...new Set(intervals(c.q).map((i) => (c.root + i) % 12))].map((pc) => ({ pc, name: names[pc] }));
+  }
+  function playTone(pc, delay = 0, dur = 1.1) {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    actx.resume();
+    const hz = 440 * Math.pow(2, (60 + pc - 69) / 12) * (pc < 5 ? 1 : 0.5), t = actx.currentTime + 0.02 + delay;
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = "sine"; o.frequency.value = hz;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(actx.destination); o.start(t); o.stop(t + dur + 0.05);
+  }
+
   function setInstrument(k) { if (k in INSTRUMENTS) { inst = k; cache = {}; } }
-  const api = { INSTRUMENTS, setInstrument, get instrument() { return inst; }, parse, voicing, diagram, isChordLine, transposeLine, analyze, NAMES };
+  const api = { INSTRUMENTS, setInstrument, setCustom, play, tones, playTone, get instrument() { return inst; }, parse, voicing, diagram, isChordLine, transposeLine, analyze, NAMES };
   if (typeof module !== "undefined") module.exports = api;
   return api;
 })();

@@ -63,13 +63,16 @@ def write_song(title, artist, text, sid=None):
 
 # ---------- Zustand: Favoriten, Setlist, Einstellungen pro Song ----------
 YT_RE = re.compile(r"^https://(www\.|m\.|music\.)?(youtube\.com|youtu\.be|youtube-nocookie\.com)/[\w\-./?=&%]{3,180}$")
-SETTING_DEFAULTS = {"video_url": "", "instrument": "uke", "idle_minutes": 5, "night_from": "", "night_to": "", "pedal": "page", "count_in": 0, "auto_next": 0, "metro_auto": 0}
+INSTRUMENT_IDS = ("uke", "bari", "guitar", "gdrop", "gdadgad", "geb")
+HEX = re.compile(r"#[0-9a-fA-F]{6}")
+CHORD_NAME = re.compile(r"[A-G][#b]?[A-Za-z0-9+\-/#]{0,10}")
+SETTING_DEFAULTS = {"focus_auto": 1, "col_sie": "#ff9ec4", "col_er": "#8ec5ff", "video_url": "", "instrument": "uke", "idle_minutes": 5, "night_from": "", "night_to": "", "pedal": "page", "count_in": 0, "auto_next": 0, "metro_auto": 0}
 
 
 def _settings(raw):
     raw = raw if isinstance(raw, dict) else {}
     out = dict(SETTING_DEFAULTS)
-    if raw.get("instrument") in ("uke", "bari", "guitar"):
+    if raw.get("instrument") in INSTRUMENT_IDS:
         out["instrument"] = raw["instrument"]
     if isinstance(raw.get("idle_minutes"), int) and not isinstance(raw["idle_minutes"], bool):
         out["idle_minutes"] = max(1, min(120, raw["idle_minutes"]))
@@ -78,7 +81,10 @@ def _settings(raw):
             out[k] = raw[k]
     if isinstance(raw.get("video_url"), str) and YT_RE.fullmatch(raw["video_url"].strip()):
         out["video_url"] = raw["video_url"].strip()
-    for k in ("auto_next", "metro_auto"):
+    for k in ("col_sie", "col_er"):
+        if isinstance(raw.get(k), str) and HEX.fullmatch(raw[k]):
+            out[k] = raw[k].lower()
+    for k in ("auto_next", "metro_auto", "focus_auto"):
         if raw.get(k) in (0, 1, True, False):
             out[k] = int(raw[k])
     if raw.get("pedal") in ("page", "chord", "off"):
@@ -124,7 +130,15 @@ def clean_state(d):
             if isinstance(v.get("notes"), str) and v["notes"].strip():
                 p["notes"] = v["notes"][:500]
             prefs[k] = p
-    return {"favorites": ids(d.get("favorites")), "setlist": ids(d.get("setlist")), "prefs": prefs,
+    chords, n = {}, 0
+    for inst, m in (d.get("chords") or {}).items() if isinstance(d.get("chords"), dict) else []:
+        if inst in INSTRUMENT_IDS and isinstance(m, dict):
+            for name, fr in m.items():
+                if n < 300 and isinstance(name, str) and CHORD_NAME.fullmatch(name) and isinstance(fr, list) and 3 <= len(fr) <= 6 \
+                        and all(isint(x) and -1 <= x <= 15 for x in fr):
+                    chords.setdefault(inst, {})[name] = fr
+                    n += 1
+    return {"favorites": ids(d.get("favorites")), "setlist": ids(d.get("setlist")), "prefs": prefs, "chords": chords,
             "settings": _settings(d.get("settings"))}
 
 
@@ -398,6 +412,27 @@ def _is_chord_line(line):
 INSTRUMENT_DE = {"uke": "Ukulele (Stimmung G-C-E-A)", "bari": "Bariton-Ukulele (D-G-B-E)", "guitar": "Gitarre"}
 
 
+def _claude(system, user, max_tokens=3000):
+    k = ai_key()
+    if not k:
+        raise ValueError("Kein KI-Schlüssel hinterlegt (⚙ Einstellungen).")
+    body = json.dumps({"model": AI_MODEL, "max_tokens": max_tokens, "system": system, "messages": [{"role": "user", "content": user}]}).encode()
+    req = urllib.request.Request(AI_BASE + "/v1/messages", data=body, headers={
+        "x-api-key": k, "anthropic-version": "2023-06-01", "content-type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=90) as r:
+            data = json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        detail = ""
+        try:
+            detail = json.loads(e.read()).get("error", {}).get("message", "")
+        except (ValueError, OSError):
+            pass
+        raise OSError(f"KI-Anfrage abgelehnt ({e.code}) {detail}".strip())
+    text = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text").strip("\n")
+    return text
+
+
 def ai_chords(title, artist, lyrics, instrument, key):
     k = ai_key()
     if not k:
@@ -415,20 +450,7 @@ def ai_chords(title, artist, lyrics, instrument, key):
                   "(Intro, Strophe, Refrain, Bridge …), je Abschnitt eine Zeile mit den Akkorden durch Leerzeichen getrennt, evtl. '|' für Taktstriche." +
                   keyhint + " Keine Textzeilen des Liedes zitieren. Erste Zeile: 'Akkordfolge (KI-Vorschlag, bitte prüfen)'. Kein Markdown.")
         user = f"Titel: {title}\nInterpret: {artist}"
-    body = json.dumps({"model": AI_MODEL, "max_tokens": 3000, "system": system, "messages": [{"role": "user", "content": user}]}).encode()
-    req = urllib.request.Request(AI_BASE + "/v1/messages", data=body, headers={
-        "x-api-key": k, "anthropic-version": "2023-06-01", "content-type": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=90) as r:
-            data = json.loads(r.read())
-    except urllib.error.HTTPError as e:
-        detail = ""
-        try:
-            detail = json.loads(e.read()).get("error", {}).get("message", "")
-        except (ValueError, OSError):
-            pass
-        raise OSError(f"KI-Anfrage abgelehnt ({e.code}) {detail}".strip())
-    text = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text").strip("\n")
+    text = _claude(system, user)
     text = re.sub(r"^```\w*\n|\n```$", "", text).rstrip()
     if lyrics.strip():  # Sicherung: Textzeilen müssen unverändert sein
         want = [re.sub(r"\s+", " ", l).strip() for l in lyrics.splitlines() if l.strip() and not _is_chord_line(l)]
@@ -438,11 +460,52 @@ def ai_chords(title, artist, lyrics, instrument, key):
     return text
 
 
+def ai_harmony(title, artist, text):
+    """Fügt unter jede Textzeile eine kurze Hinweiszeile '~ …' für die zweite Singstimme ein."""
+    lines = [l for l in text.splitlines() if not l.startswith("~")]
+    idx = [i for i, l in enumerate(lines) if l.strip() and not _is_chord_line(l) and not re.match(r"^\s*[@\[]?\s*\w+[:\]]?\s*$", l) and len(l) < 300][:120]
+    if not idx:
+        raise ValueError("Kein Liedtext gefunden")
+    system = ("Du bist Gesangscoach und hilfst bei der zweiten Singstimme eines Duetts. Für JEDE nummerierte Textzeile gibst du eine sehr kurze Anweisung "
+              "auf Deutsch (höchstens 8 Wörter), z. B. 'Terz darüber', 'Terz drunter', 'Sext drunter', 'Quinte darüber, Schluss auf Grundton', "
+              "'Melodie mitsingen (Unisono)', 'Pause'. Du kennst die Melodie nur ungefähr: wähle musikalisch sichere, parallel geführte Intervalle "
+              "(Terz oder Sext), im Refrain etwas anderes als in der Strophe, und ende Phrasen auf Grundton oder Quinte. "
+              "Ausgabe: genau eine Zeile pro Textzeile im Format 'n: Hinweis', nichts sonst.")
+    user = f"Titel: {title}\nInterpret: {artist}\n\n" + "\n".join(f"{n}| {lines[i]}" for n, i in enumerate(idx, 1))
+    out = _claude(system, user, 2500)
+    hints = {}
+    for m in re.finditer(r"^\s*(\d+)\s*[:.)]\s*(.{2,80})$", out, re.M):
+        hints[int(m.group(1))] = m.group(2).strip()
+    if len(hints) < max(1, len(idx) // 2):
+        raise ValueError("Die KI-Antwort war unbrauchbar – bitte nochmal versuchen.")
+    res, pos = [], {i: n for n, i in enumerate(idx, 1)}
+    for i, l in enumerate(lines):
+        res.append(l)
+        if i in pos and pos[i] in hints:
+            res.append("~ " + hints[pos[i]])
+    return "\n".join(res)
+
+
 # ---------- Sicherung, Update, Listen-Import ----------
 VERSION_FILE = ROOT / "VERSION"
 UPDATE_DIR = STATE_FILE.parent
 REPO = os.environ.get("UPDATE_REPO", "lazyAwly/raspberry-pi-tool")
 MAX_RESTORE = 30_000_000
+
+
+def bundled_unedited():
+    """Mitgelieferte Songs, die noch unverändert in der Bibliothek liegen."""
+    try:
+        man = json.loads((ROOT / "bundled.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    import hashlib
+    out = []
+    for name, h in man.items():
+        p = SONGS / name
+        if SLUG.fullmatch(p.stem) and p.is_file() and hashlib.sha256(p.read_bytes()).hexdigest() == h:
+            out.append(p)
+    return out
 
 
 def make_backup():
@@ -512,7 +575,7 @@ def request_update():
 # ---------- Fernbedienung (Handy steuert den Pi-Bildschirm) ----------
 REMOTE_LOCK = threading.Lock()
 REMOTE = {"seq": 0, "cmds": collections.deque(maxlen=60), "status": {}, "status_at": 0}
-REMOTE_CMDS = {"open", "scroll", "faster", "slower", "tup", "tdown", "next", "prev", "big", "pagenext", "pageprev", "fire", "wake", "home", "simple", "capoup", "capodown"}
+REMOTE_CMDS = {"open", "scroll", "faster", "slower", "tup", "tdown", "next", "prev", "big", "pagenext", "pageprev", "secnext", "secprev", "focus", "fire", "wake", "home", "simple", "capoup", "capodown"}
 
 
 def remote_push(cmd, arg=""):
@@ -646,6 +709,8 @@ class Handler(SimpleHTTPRequestHandler):
             if (qs.get("status") or [""])[0]:
                 r["status"] = REMOTE["status"] if time.time() - REMOTE["status_at"] < 15 else {}
             return self._json(r)
+        if path == "/api/bundled":
+            return self._json({"count": len(bundled_unedited())})
         if path == "/api/version":
             return self._json({"version": current_version()})
         if path == "/api/update-check":
@@ -690,6 +755,11 @@ class Handler(SimpleHTTPRequestHandler):
                 REMOTE["status"] = {k: st[k] for k in ("id", "title", "scrolling", "speed", "transpose", "fire", "big", "simple", "capo") if k in st and isinstance(st[k], (str, int, bool)) and len(str(st[k])) < 200}
                 REMOTE["status_at"] = time.time()
                 return self._json({"ok": True})
+            if self.path == "/api/bundled-delete":
+                ps = bundled_unedited()
+                for p in ps:
+                    p.unlink()
+                return self._json({"deleted": len(ps)})
             if self.path == "/api/update":
                 request_update()
                 return self._json({"ok": True})
@@ -712,6 +782,8 @@ class Handler(SimpleHTTPRequestHandler):
                     c.pop("anthropic_key", None)
                 save_config(c)
                 return self._json({"ai": bool(ai_key())})
+            if self.path == "/api/ai-harmony":
+                return self._json({"text": ai_harmony(str(d.get("title", ""))[:200], str(d.get("artist", ""))[:200], str(d.get("text", ""))[:20000])})
             if self.path == "/api/ai-chords":
                 text = ai_chords(str(d.get("title", ""))[:200], str(d.get("artist", ""))[:200], str(d.get("text", ""))[:20000],
                                  str(d.get("instrument", "uke")), str(d.get("key", ""))[:10])

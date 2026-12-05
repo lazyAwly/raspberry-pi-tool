@@ -33,10 +33,22 @@ rm -rf "$TMP/src/__pycache__"
 # Programmdateien ersetzen, Nutzerdaten (Songs, Einstellungen, Videos) nicht anfassen
 tar -C "$TMP/src" --exclude=./songs --exclude=./data --exclude=./static/media --exclude=./.github --exclude=./dist -cf - . | tar -C "$APP" -xf -
 # neue mitgelieferte Songs ergänzen, vorhandene (auch bearbeitete) nicht überschreiben
-for f in "$TMP"/src/songs/*.txt; do
-  [ -e "$f" ] || continue
-  [ -e "$APP/songs/$(basename "$f")" ] || { cp "$f" "$APP/songs/"; chown 65534:65534 "$APP/songs/$(basename "$f")"; }
-done
+# Gelöschte Songs bleiben gelöscht: data/seeded.txt merkt sich, welche mitgelieferten Songs schon einmal angeboten wurden.
+# Beim ersten Lauf mit dieser Liste gelten alle derzeit mitgelieferten Songs als bereits angeboten.
+SEEDED="$APP/data/seeded.txt"
+mkdir -p "$APP/data"
+if [ ! -f "$SEEDED" ]; then
+  for f in "$TMP"/src/songs/*.txt; do [ -e "$f" ] && basename "$f"; done > "$SEEDED"
+else
+  for f in "$TMP"/src/songs/*.txt; do
+    [ -e "$f" ] || continue
+    b=$(basename "$f")
+    grep -qxF "$b" "$SEEDED" && continue
+    [ -e "$APP/songs/$b" ] || { cp "$f" "$APP/songs/"; chown 65534:65534 "$APP/songs/$b"; }
+    echo "$b" >> "$SEEDED"
+  done
+fi
+chown 65534:65534 "$SEEDED" 2>/dev/null || true
 chown -R 0:0 "$APP/deploy" "$APP/static" "$APP/tools" 2>/dev/null || true
 chmod +x "$APP/server.py" "$APP"/deploy/*.sh "$APP"/deploy/image/*.sh 2>/dev/null || true
 # Dienste aktualisieren, falls sich die Unit-Dateien geändert haben

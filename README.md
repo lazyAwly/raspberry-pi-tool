@@ -94,6 +94,13 @@ Echtes Abschalten des Monitors (Stromsparen) braucht Systemrechte und ist nicht 
 - **Pi-Status** (Temperatur, WLAN, Speicher, IP) in ⚙. Ein roter Punkt am ⚙ zeigt ein verfügbares Update an.
 - **Darstellung:** Dunkel oder Hell in ⚙.
 
+- **Übersichtliche Song-Leiste:** oben nur Tonart, Auto-Scroll mit Tempo, ★ und „⋯ Mehr“. Dort: Kapo, einfachste Griffe, Vereinfachen, Ansicht (Akkorde, Groß, Seiten, Fokus, Schriftgröße), Üben, Springen zu Abschnitten (Refrain, Strophe …) und Song-Aktionen. Beim Auto-Scroll blendet der **Fokus-Modus** die Leisten aus; Tippen blendet sie wieder ein.
+- **Akkord anhören:** Antippen eines Griffbilds oben spielt den Akkord. **Griffe anpassen** speichert eigene Griffe je Instrument.
+- **Akkordwechsel üben:** zwei Akkorde im Takt, das Tempo steigt automatisch.
+- **Zweite Stimme (🎶):** Zieltöne jedes Akkords zum Anhören, KI-Hinweise je Zeile („Terz darüber“ usw., braucht den KI-Schlüssel) und automatisches Verteilen von Strophen auf Sie/Er. Die Melodie kennt das Tool nicht, die Hinweise sind Vorschläge.
+- **Weitere Instrumente:** Gitarre in Drop D, DADGAD und Halbton tiefer (Griffe und Stimmgerät).
+- **Bibliothek aufräumen:** ⚙ → Bibliothek → „Beispiel-Songs entfernen“. Gelöschte Songs kommen bei Updates nicht wieder.
+
 ## Songs per Liste holen
 
 Alle Songs einer Seite wie Ultimate Guitar automatisch zu übernehmen ist nicht vorgesehen (Nutzungsbedingungen und Urheberrecht). Stattdessen: Bibliothek → **📋 Liste importieren**, pro Zeile „Interpret - Titel“ (bis 25 auf einmal). Für jede Zeile wird der beste Akkord-Treffer gesucht und gespeichert; vorhandene Songs bleiben unberührt.
