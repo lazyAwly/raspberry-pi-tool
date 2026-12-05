@@ -763,12 +763,38 @@ def pi_status():
     return out
 
 
+_STOP = {"the", "a", "an", "of", "and", "und", "der", "die", "das", "to", "in", "on", "me", "my", "it", "is"}
+_GENERIC = {"traditional", "volkslied", "kinderlied", "misc", "kanon", "spiritual", "unbekannt", "folk"}
+
+
+def _words(s):
+    import unicodedata
+    s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().lower()
+    s = re.sub(r"\(.*?\)|\[.*?\]", " ", s).replace("'", "").replace("\u2019", "")
+    return re.findall(r"[a-z0-9]+", s)
+
+
+def _matches(q, cand):
+    """Passt ein Suchtreffer zur Zeile 'Interpret - Titel'? Verhindert, dass ein ganz anderer Song übernommen wird."""
+    def check(artist, title):
+        cw = set(_words(cand))
+        tw = [w for w in _words(title) if w not in _STOP] or _words(title)
+        if tw and sum(w in cw for w in tw) / len(tw) < 0.7:
+            return False
+        aw = [w for w in _words(artist) if len(w) >= 3 and w not in _GENERIC]
+        return not aw or any(w in cw for w in aw)
+    if " - " not in q:
+        return check("", q)
+    a, t = q.split(" - ", 1)
+    return check(a, t) or check(t, a)  # auch "Titel - Interpret" akzeptieren
+
+
 def import_best(query, instrument="uke"):
     """Sucht zu 'Interpret - Titel' den besten Akkord-Treffer und legt ihn in der Bibliothek ab."""
     q = query.strip()
     if len(q) < 3 or len(q) > 150:
         raise ValueError("Zeile zu kurz oder zu lang")
-    results = [r for r in web_search(q, instrument) if r.get("chords") and not r.get("listing")]
+    results = [r for r in web_search(q, instrument) if r.get("chords") and not r.get("listing") and _matches(q, r["title"])]
     last = None
     for r in results[:3]:
         try:
