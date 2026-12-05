@@ -575,7 +575,7 @@ function drawBwBar(chords) {
   if (bar.hidden) return;
   const need = new Set(chords.flatMap((c) => Chords.tones(c).map((t) => t.pc)));
   const order = [0, 2, 4, 5, 7, 9, 11, 1, 3, 6, 8, 10].filter((pc) => need.has(pc)), mine = bwMine() || [];
-  bar.title = "Tippe an, welche Boomwhacker ihr dabei habt. Ohne Auswahl werden alle Farben des Songs angezeigt."; bar.innerHTML = `<small>🎨 Dabei:</small>`;
+  bar.title = "Tippe an, welche Boomwhacker ihr dabei habt. Ohne Auswahl werden alle Farben des Songs angezeigt."; bar.innerHTML = "";
   for (const pc of order) {
     const b = Object.assign(document.createElement("button"), { type: "button", textContent: BWN[pc], className: "bwt" + (mine.includes(pc) ? " on" : "") });
     b.style.background = bwColor(pc); b.style.color = bwText(pc); if (!BW[pc]) b.classList.add("blk"); b.title = mine.includes(pc) ? "Ist dabei (nochmal tippen = abwählen)" : "Tippen: dieser Boomwhacker ist dabei";
@@ -585,7 +585,6 @@ function drawBwBar(chords) {
     };
     bar.append(b);
   }
-  if (mine.length) bar.insertAdjacentHTML("beforeend", `<small class="bwhelp">nur diese werden angezeigt</small>`);
 }
 
 // Einstellungen: eigene Boomwhacker-Farben als Auswahl-Kacheln (höchstens 3)
