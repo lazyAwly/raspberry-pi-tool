@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ukulele-Tabs</title>
+<script>document.documentElement.dataset.theme = localStorage.theme || "dark";</script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -27,6 +28,7 @@
 <nav id="songbar" hidden>
   <div class="grp">
     <button id="prev" hidden title="Vorheriger Song in der Setlist">◀</button>
+    <span id="setpos" class="val" hidden></span>
     <button id="next" hidden title="Nächster Song in der Setlist">▶</button>
   </div>
   <div class="grp" title="Transponieren">
@@ -59,6 +61,8 @@
 </nav>
 <div id="chordstrip" hidden></div>
 <div id="notebar" hidden></div>
+<div id="strumbar" hidden></div>
+<div id="toast" hidden></div>
 
 <main id="library">
   <input id="search" type="search" placeholder="Suchen … Titel, Interpret oder beides" autocomplete="off">
@@ -68,7 +72,10 @@
     <button data-tab="set">Setlist</button>
     <button data-tab="recent">🕘 Zuletzt</button>
     <button id="random" title="Zufälliger Song aus der Liste">🎲 Zufall</button>
+    <button id="themebtn" title="Songs nach Thema wie Weihnachten oder Geburtstag holen">🎄 Themen</button>
     <button id="listimp" title="Mehrere Songs per Namensliste holen">📋 Liste importieren</button>
+    <select id="sortsel" title="Sortierung"><option value="title">A–Z Titel</option><option value="artist">A–Z Interpret</option><option value="diff">Leicht → schwer</option></select>
+    <select id="tagsel" title="Nach Stichwort filtern"></select>
     <span id="count"></span>
   </div>
   <ul id="list"></ul>
@@ -94,6 +101,7 @@
     <input id="f-title" placeholder="Titel (bei ChordPro-Text automatisch)">
     <input id="f-artist" placeholder="Interpret (optional)">
     <textarea id="f-text" placeholder="Text mit Akkorden/Tab einfügen. Format 'Akkorde über dem Text' oder ChordPro mit [C]Akkorden im Text." rows="12" required></textarea>
+    <div class="import"><button type="button" class="voice" data-v="Sie">👩 Sie</button><button type="button" class="voice" data-v="Er">👨 Er</button><button type="button" class="voice" data-v="Beide">👫 Beide</button><span class="msg" style="align-self:center">fügt eine Duett-Marke ein</span></div>
     <div class="import"><button type="button" id="f-ai" title="Setzt Akkorde über den eingefügten Text. Ohne Text: typische Akkordfolge.">🤖 Akkorde mit KI erzeugen</button></div>
     <p id="f-msg" class="msg"></p>
     <div class="row"><button type="button" id="f-del" class="danger" hidden>Löschen</button><span class="sp"></span><button value="cancel" formnovalidate>Abbrechen</button><button id="save" value="ok">Speichern</button></div>
@@ -111,6 +119,8 @@
   <form method="dialog" id="setform">
     <h2>Einstellungen</h2>
     <div class="grid2">
+      <label>Darstellung</label>
+      <select id="s-theme"><option value="dark">Dunkel</option><option value="light">Hell</option></select>
       <label>Instrument</label>
       <select id="s-inst"><option value="uke">Ukulele</option><option value="bari">Bariton-Ukulele</option><option value="guitar">Gitarre</option></select>
       <label>Kamin nach (Minuten ohne Eingabe)</label>
@@ -123,7 +133,15 @@
       <select id="s-pedal"><option value="page">Blättern (Seite/Bildschirm)</option><option value="chord">Nächster Akkord (große Ansicht)</option><option value="off">Aus</option></select>
       <label>Einzählen vor Auto-Scroll</label>
       <select id="s-count"><option value="0">Aus (3 Sek. Countdown)</option><option value="2">2 Schläge</option><option value="4">4 Schläge</option><option value="8">8 Schläge</option></select>
+      <label>Bei Setlist: nach Song-Ende automatisch weiter</label>
+      <select id="s-next"><option value="0">Aus</option><option value="1">Ein (5 Sek. Pause)</option></select>
+      <label>Metronom mit Auto-Scroll starten</label>
+      <select id="s-metroauto"><option value="0">Aus</option><option value="1">Ein</option></select>
     </div>
+    <h3>Handy-Fernbedienung</h3>
+    <p id="s-remote" class="msg"></p>
+    <h3>Pi-Status</h3>
+    <p id="s-status" class="msg" style="white-space:pre-line"></p>
     <h3>KI</h3>
     <p class="msg">Zum Akkorde-Erzeugen wird ein Anthropic-API-Schlüssel gebraucht (console.anthropic.com). Er bleibt nur auf diesem Pi und wird nie wieder angezeigt. Pro Song fallen wenige Cent an.</p>
     <input id="s-key" type="password" placeholder="API-Schlüssel (sk-ant-…)" autocomplete="off">
@@ -148,10 +166,20 @@
   <div class="row"><span class="sp"></span><button id="l-close">Schließen</button><button id="l-go" class="on">Start</button></div>
 </dialog>
 
+<dialog id="themedlg">
+  <h2>Themen</h2>
+  <p class="msg">Wähle ein Thema. Du bekommst eine Liste passender Lieder, die du vor dem Holen noch ändern kannst. Danach werden die Akkorde für jedes Lied im Internet gesucht.</p>
+  <div id="theme-grid"></div>
+  <div class="row"><span class="sp"></span><button id="theme-close">Schließen</button></div>
+</dialog>
+
 <dialog id="notedlg">
   <form method="dialog">
     <h2>Notiz zum Song</h2>
-    <textarea id="n-text" rows="5" maxlength="500" placeholder="z. B. Kapo 2, nach der Bridge langsamer, Intro nur Zupfen"></textarea>
+    <textarea id="n-text" rows="4" maxlength="500" placeholder="z. B. Kapo 2, nach der Bridge langsamer, Intro nur Zupfen"></textarea>
+    <input id="n-tags" placeholder="Stichworte, mit Komma getrennt (z. B. Weihnachten, mit Frau)">
+    <div class="import"><input id="n-strum" placeholder="Schlagmuster, z. B. D DU UDU (D=runter, U=hoch, d/u=leise, -=Pause)" maxlength="30">
+    <select id="n-strumpre"><option value="">Muster wählen …</option><option>D DU UDU</option><option>D D D D</option><option>D D U U D U</option><option>D - D U - U D U</option><option>D d d</option><option>D d d U d u</option></select></div>
     <div class="row"><span class="sp"></span><button value="cancel" formnovalidate>Abbrechen</button><button value="ok" id="n-save">Speichern</button></div>
   </form>
 </dialog>
@@ -182,6 +210,7 @@
   <p id="fire-hint" hidden>Kein Feuer-Video gefunden.<br>Lege eine .mp4 in <code>static/media/</code> (siehe README).</p>
 </div>
 
+<script src="themes.js"></script>
 <script src="chords.js"></script>
 <script src="fire.js"></script>
 <script src="tuner.js"></script>

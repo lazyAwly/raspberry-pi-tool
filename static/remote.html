@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fernbedienung</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  body { overflow:auto; padding-bottom:2rem; }
+  #now { padding:.8rem 1rem; background:var(--card); }
+  #now b { font-size:1.2rem; } #now div { color:var(--muted); margin-top:.2rem; }
+  .pad { display:grid; grid-template-columns:repeat(3,1fr); gap:.5rem; padding:.7rem 1rem; }
+  .pad button { padding:1rem .3rem; font-size:1.1rem; }
+  .pad .wide { grid-column:span 3; }
+  #q { margin:.2rem 1rem; width:calc(100% - 2rem); padding:.8rem; font-size:1.1rem; border-radius:.6rem; border:1px solid #4d3b2b; background:var(--card); color:var(--fg); }
+  #rtabs { display:flex; gap:.4rem; padding:.4rem 1rem; }
+  #rl { list-style:none; margin:0; padding:0 1rem; }
+  #rl li { background:var(--card); border-radius:.6rem; padding:.7rem .9rem; margin-bottom:.4rem; }
+  #rl .a { color:var(--muted); font-size:.9rem; }
+  #off { color:#ff8a7a; padding:.5rem 1rem; }
+</style>
+</head>
+<body>
+<header><h1>📱 Fernbedienung</h1></header>
+<div id="now"><b id="nt">Bibliothek</b><div id="ns">Verbinde …</div></div>
+<div class="pad">
+  <button id="scroll" class="wide">▶ Auto-Scroll</button>
+  <button data-c="slower">Langsamer</button><button data-c="faster">Schneller</button><button data-c="big">🔎 Groß</button>
+  <button data-c="prev">◀ Vorheriger</button><button data-c="home">🏠 Bibliothek</button><button data-c="next">Nächster ▶</button>
+  <button data-c="pageprev">▲ Zurück</button><button data-c="simple">🪶 Einfach</button><button data-c="pagenext">Weiter ▼</button>
+  <button data-c="tdown">♭ Tiefer</button><button data-c="capodown">Kapo −</button><button data-c="tup">♯ Höher</button>
+  <button data-c="capoup">Kapo ＋</button><button data-c="fire" class="wide">🔥 Kamin an/aus</button>
+</div>
+<div id="off" hidden>Der Pi-Bildschirm meldet sich nicht (aus oder Seite neu laden).</div>
+<input id="q" type="search" placeholder="Song suchen …">
+<div id="rtabs"><button data-t="all" class="on">Alle</button><button data-t="set">Setlist</button><button data-t="fav">★ Favoriten</button></div>
+<ul id="rl"></ul>
+<script>
+const $ = (id) => document.getElementById(id);
+let songs = [], S = { setlist: [], favorites: [] }, tab = "all", st = {};
+const send = (cmd, arg) => fetch("/api/remote", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ cmd, arg }) }).catch(() => {});
+document.querySelectorAll("[data-c]").forEach((b) => (b.onclick = () => { send(b.dataset.c); navigator.vibrate?.(15); }));
+$("scroll").onclick = () => send("scroll");
+document.querySelectorAll("[data-t]").forEach((b) => (b.onclick = () => { tab = b.dataset.t; document.querySelectorAll("[data-t]").forEach((x) => x.classList.toggle("on", x === b)); draw(); }));
+$("q").oninput = draw;
+function draw() {
+  const q = $("q").value.trim().toLowerCase(), by = Object.fromEntries(songs.map((s) => [s.id, s]));
+  let base = tab === "set" ? S.setlist.map((i) => by[i]).filter(Boolean) : tab === "fav" ? songs.filter((s) => S.favorites.includes(s.id)) : songs;
+  base = base.filter((s) => (s.title + " " + s.artist).toLowerCase().includes(q)).slice(0, 80);
+  $("rl").innerHTML = "";
+  for (const s of base) {
+    const li = document.createElement("li");
+    li.innerHTML = '<div class="t"></div><div class="a"></div>';
+    li.firstChild.textContent = s.title; li.lastChild.textContent = s.artist;
+    li.onclick = () => { send("open", s.id); navigator.vibrate?.(15); };
+    $("rl").append(li);
+  }
+}
+async function load() {
+  [songs, S] = await Promise.all([fetch("/api/songs").then((r) => r.json()), fetch("/api/state").then((r) => r.json())]);
+  draw();
+}
+async function poll() {
+  try {
+    const r = await (await fetch("/api/remote?status=1&since=999999999")).json();
+    st = r.status || {};
+    const live = Object.keys(st).length > 0;
+    $("off").hidden = live;
+    $("nt").textContent = st.title || (live ? "Bibliothek" : "–");
+    $("ns").textContent = live ? (st.id ? `${st.scrolling ? "⏸ läuft" : "▶ steht"} · Tempo ${st.speed} · Tonart ${st.transpose > 0 ? "+" : ""}${st.transpose}` + (st.capo ? ` · Kapo ${st.capo}` : "") + (st.simple ? " · vereinfacht" : "") : "Kein Song offen") + (st.fire ? " · 🔥 Kamin läuft" : "") : "";
+    $("scroll").textContent = st.scrolling ? "⏸ Auto-Scroll stoppen" : "▶ Auto-Scroll";
+  } catch { $("ns").textContent = "Keine Verbindung"; }
+}
+load(); poll(); setInterval(poll, 1500);
+</script>
+</body>
+</html>

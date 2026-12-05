@@ -41,7 +41,7 @@ const Metronome = (() => {
     [...dots.children].forEach((d) => d.classList.remove("on"));
     startBtn.textContent = "▶ Start"; startBtn.classList.remove("on");
   }
-  const set = (v) => { bpm = Math.max(30, Math.min(240, Math.round(v))); show(); };
+  const set = (v, silent) => { bpm = Math.max(30, Math.min(240, Math.round(v))); show(); if (!silent && api.onChange) api.onChange(bpm); };
 
   document.getElementById("metro-minus").onclick = () => set(bpm - 1);
   document.getElementById("metro-plus").onclick = () => set(bpm + 1);
@@ -73,12 +73,17 @@ const Metronome = (() => {
   }
   const cancelCountIn = () => { clearTimeout(ci); ci = null; };
 
-  return {
-    countIn, cancelCountIn,
+  const api = {
+    countIn, cancelCountIn, onChange: null,
+    setBpm: (v) => set(v, true),
+    get beats() { return beats; },
+    begin() { panel.hidden = false; if (!timer) start(); },
+    end() { if (timer) stop(); },
     get counting() { return ci !== null; },
     get bpm() { return bpm; },
     get running() { return !!timer; },
     get open() { return !panel.hidden; },
     toggle() { panel.hidden = !panel.hidden; if (panel.hidden) stop(); },
   };
+  return api;
 })();

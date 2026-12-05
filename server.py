@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Ukulele-Tabs, Kaminfeuer-Video und mehr für den Raspberry Pi. Nur Python-Standardbibliothek."""
 import html
+import collections
 import io
+import shutil
+import threading
 import time
 import zipfile
 import ipaddress
@@ -60,7 +63,7 @@ def write_song(title, artist, text, sid=None):
 
 # ---------- Zustand: Favoriten, Setlist, Einstellungen pro Song ----------
 YT_RE = re.compile(r"^https://(www\.|m\.|music\.)?(youtube\.com|youtu\.be|youtube-nocookie\.com)/[\w\-./?=&%]{3,180}$")
-SETTING_DEFAULTS = {"video_url": "", "instrument": "uke", "idle_minutes": 5, "night_from": "", "night_to": "", "pedal": "page", "count_in": 0}
+SETTING_DEFAULTS = {"video_url": "", "instrument": "uke", "idle_minutes": 5, "night_from": "", "night_to": "", "pedal": "page", "count_in": 0, "auto_next": 0, "metro_auto": 0}
 
 
 def _settings(raw):
@@ -75,6 +78,9 @@ def _settings(raw):
             out[k] = raw[k]
     if isinstance(raw.get("video_url"), str) and YT_RE.fullmatch(raw["video_url"].strip()):
         out["video_url"] = raw["video_url"].strip()
+    for k in ("auto_next", "metro_auto"):
+        if raw.get(k) in (0, 1, True, False):
+            out[k] = int(raw[k])
     if raw.get("pedal") in ("page", "chord", "off"):
         out["pedal"] = raw["pedal"]
     if isinstance(raw.get("count_in"), int) and not isinstance(raw["count_in"], bool):
@@ -101,6 +107,14 @@ def clean_state(d):
                 p["transpose"] = max(-11, min(11, v["transpose"]))
             if isint(v.get("speed")):
                 p["speed"] = max(5, min(300, v["speed"]))
+            if isint(v.get("bpm")):
+                p["bpm"] = max(30, min(240, v["bpm"]))
+            if isinstance(v.get("strum"), str) and re.fullmatch(r"[DUdux\- ]{1,30}", v["strum"].strip()):
+                p["strum"] = v["strum"].strip()
+            if isinstance(v.get("tags"), list):
+                tg = [t.strip()[:24] for t in v["tags"] if isinstance(t, str) and t.strip()][:6]
+                if tg:
+                    p["tags"] = tg
             if isint(v.get("simple")):
                 p["simple"] = max(0, min(2, v["simple"]))
             if isint(v.get("capo")):
@@ -316,7 +330,7 @@ def _ug_search(q, instrument):
         return []
     want = ["Ukulele Chords", "Chords"] if instrument in ("uke", "bari") else ["Chords", "Tabs"]
     items = [r for r in items if r.get("type") in want and str(r.get("tab_url", "")).startswith("https://tabs.ultimate-guitar.com/")]
-    items.sort(key=lambda r: (want.index(r["type"]), -int(r.get("votes") or 0)))
+    items.sort(key=lambda r: (want.index(r["type"]), -float(r.get("rating") or 0) * min(int(r.get("votes") or 0), 400) ** 0.5))
     per_song, out = {}, []
     for r in items:
         key = (r.get("artist_name"), r.get("song_name"))
@@ -495,6 +509,59 @@ def request_update():
     (UPDATE_DIR / "update-request").write_text(str(int(time.time())), encoding="utf-8")
 
 
+# ---------- Fernbedienung (Handy steuert den Pi-Bildschirm) ----------
+REMOTE_LOCK = threading.Lock()
+REMOTE = {"seq": 0, "cmds": collections.deque(maxlen=60), "status": {}, "status_at": 0}
+REMOTE_CMDS = {"open", "scroll", "faster", "slower", "tup", "tdown", "next", "prev", "big", "pagenext", "pageprev", "fire", "wake", "home", "simple", "capoup", "capodown"}
+
+
+def remote_push(cmd, arg=""):
+    if cmd not in REMOTE_CMDS:
+        raise ValueError("unbekannter Befehl")
+    if cmd == "open" and not (isinstance(arg, str) and SLUG.fullmatch(arg)):
+        raise ValueError("ungültige id")
+    with REMOTE_LOCK:
+        REMOTE["seq"] += 1
+        REMOTE["cmds"].append((REMOTE["seq"], cmd, arg if cmd == "open" else ""))
+        return REMOTE["seq"]
+
+
+def remote_poll(since):
+    with REMOTE_LOCK:
+        return {"seq": REMOTE["seq"], "cmds": [{"n": n, "cmd": c, "arg": a} for n, c, a in REMOTE["cmds"] if n > since]}
+
+
+def pi_status():
+    out = {"host": socket.gethostname()}
+    try:
+        out["temp"] = round(int(Path("/sys/class/thermal/thermal_zone0/temp").read_text()) / 1000, 1)
+    except (OSError, ValueError):
+        pass
+    try:
+        du = shutil.disk_usage("/")
+        out["disk_free_gb"], out["disk_total_gb"] = round(du.free / 1e9, 1), round(du.total / 1e9, 1)
+    except OSError:
+        pass
+    try:
+        for line in Path("/proc/net/wireless").read_text().splitlines()[2:]:
+            parts = line.split()
+            out["wifi"] = {"iface": parts[0].rstrip(":"), "quality": int(float(parts[2])), "of": 70}
+    except (OSError, ValueError, IndexError):
+        pass
+    try:
+        out["uptime_h"] = round(float(Path("/proc/uptime").read_text().split()[0]) / 3600, 1)
+    except (OSError, ValueError):
+        pass
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("10.255.255.255", 1))
+        out["ip"] = s.getsockname()[0]
+        s.close()
+    except OSError:
+        pass
+    return out
+
+
 def import_best(query, instrument="uke"):
     """Sucht zu 'Interpret - Titel' den besten Akkord-Treffer und legt ihn in der Bibliothek ab."""
     q = query.strip()
@@ -549,7 +616,7 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/songs":
             songs = [parse_song(p) for p in SONGS.glob("*.txt")]
             for s in songs:
-                s.pop("text")
+                s["lines"] = s.pop("text").count("\n") + 1
             songs.sort(key=lambda s: s["title"].lower())
             return self._json(songs)
         if path == "/api/state":
@@ -565,6 +632,20 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(data)
             return
+        if path == "/api/status":
+            return self._json(pi_status())
+        if path == "/api/songs-text":
+            return self._json({p.stem: parse_song(p)["text"] for p in SONGS.glob("*.txt")})
+        if path == "/api/remote":
+            qs = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+            try:
+                since = int((qs.get("since") or ["0"])[0])
+            except ValueError:
+                since = 0
+            r = remote_poll(since)
+            if (qs.get("status") or [""])[0]:
+                r["status"] = REMOTE["status"] if time.time() - REMOTE["status_at"] < 15 else {}
+            return self._json(r)
         if path == "/api/version":
             return self._json({"version": current_version()})
         if path == "/api/update-check":
@@ -602,6 +683,13 @@ class Handler(SimpleHTTPRequestHandler):
                     raise ValueError("ungültige Größe")
                 return self._json({"songs": restore_backup(self.rfile.read(n))})
             d = self._body()
+            if self.path == "/api/remote":
+                return self._json({"seq": remote_push(str(d.get("cmd", "")), d.get("arg", ""))})
+            if self.path == "/api/remote-status":
+                st = d.get("status") if isinstance(d.get("status"), dict) else {}
+                REMOTE["status"] = {k: st[k] for k in ("id", "title", "scrolling", "speed", "transpose", "fire", "big", "simple", "capo") if k in st and isinstance(st[k], (str, int, bool)) and len(str(st[k])) < 200}
+                REMOTE["status_at"] = time.time()
+                return self._json({"ok": True})
             if self.path == "/api/update":
                 request_update()
                 return self._json({"ok": True})

@@ -2,7 +2,8 @@ const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 
 let songs = [], current = null, tab = "all", selIdx = 0, editingId = null;
-let S = { favorites: [], setlist: [], prefs: {}, settings: { video_url: "", instrument: "uke", idle_minutes: 5, night_from: "", night_to: "", pedal: "page", count_in: 0 } };
+let S = { favorites: [], setlist: [], prefs: {}, settings: { auto_next: 0, metro_auto: 0, video_url: "", instrument: "uke", idle_minutes: 5, night_from: "", night_to: "", pedal: "page", count_in: 0 } };
+let sortBy = localStorage.sortBy || "title", tagF = "", diffs = null, nextTimer = null, metroByScroll = false, curSpans = [], curIdx = -1;
 let paged = localStorage.paged === "1", page = 0, big = false, bigSeq = [], bigIdx = 0;
 const idleMs = () => (Number(params.get("idle")) || S.settings.idle_minutes || 5) * 60 * 1000; // ?idle=Minuten überschreibt
 const simp = () => pref(current.id).simple || 0;
@@ -32,7 +33,7 @@ function toggle(list, id) { const i = list.indexOf(id); i < 0 ? list.push(id) : 
 function applyInstrument(k) {
   S.settings.instrument = k;
   Chords.setInstrument(k); Tuner.setInstrument(k);
-  $("instrument").value = k; $("s-inst").value = k;
+  $("instrument").value = k; $("s-inst").value = k; if (diffs) { diffs = null; if (sortBy === "diff") ensureDiffs(); }
 }
 $("instrument").onchange = (e) => { applyInstrument(e.target.value); saveState(); if (current) renderSong(); };
 
@@ -54,15 +55,42 @@ function visibleSongs() {
     return songs.filter((s) => last(s) && (s.title + " " + s.artist).toLowerCase().includes(q)).sort((a, b) => last(b) - last(a)).slice(0, 30);
   }
   let base = tab === "set" ? S.setlist.map((i) => byId[i]).filter(Boolean) : tab === "fav" ? songs.filter((s) => isFav(s.id)) : songs;
-  return base.filter((s) => (s.title + " " + s.artist).toLowerCase().includes(q));
+  let r = base.filter((s) => (s.title + " " + s.artist).toLowerCase().includes(q));
+  if (tagF) r = r.filter((s) => ((S.prefs[s.id] || {}).tags || []).includes(tagF));
+  if (tab !== "set") {
+    if (sortBy === "artist") r = [...r].sort((a, b) => (a.artist || "~").toLowerCase().localeCompare((b.artist || "~").toLowerCase()) || a.title.localeCompare(b.title));
+    else if (sortBy === "diff") { if (!diffs) ensureDiffs(); else r = [...r].sort((a, b) => (diffs[a.id] ?? 99) - (diffs[b.id] ?? 99)); }
+  }
+  return r;
+}
+
+// Schwierigkeit = durchschnittliche Griffkosten je Akkord (für das gewählte Instrument)
+async function ensureDiffs() {
+  if (diffs || diffs === false) return;
+  diffs = false;
+  try {
+    const texts = await api("/api/songs-text");
+    const d = {};
+    for (const [id, t] of Object.entries(texts)) { const c = Chords.analyze(t).chords; d[id] = c.length ? cost(c) / c.length : 99; }
+    diffs = d;
+  } catch { diffs = null; return; }
+  renderList();
+}
+const diffLabel = (id) => (diffs && diffs[id] != null && diffs[id] < 99 ? (diffs[id] < 2.3 ? "leicht" : diffs[id] < 3.6 ? "mittel" : "schwer") : "");
+function refreshTags() {
+  const all = [...new Set(Object.values(S.prefs).flatMap((p) => p.tags || []))].sort();
+  if (tagF && !all.includes(tagF)) tagF = "";
+  $("tagsel").innerHTML = '<option value="">Alle Stichworte</option>' + all.map((t) => `<option>${esc(t)}</option>`).join("");
+  $("tagsel").value = tagF; $("tagsel").hidden = !all.length;
 }
 
 function renderList() {
+  refreshTags(); $("sortsel").value = sortBy;
   const hits = visibleSongs();
   selIdx = Math.min(selIdx, Math.max(0, hits.length - 1));
   const ul = $("list");
   ul.innerHTML = "";
-  $("count").textContent = `${hits.length} Song${hits.length === 1 ? "" : "s"}`;
+  $("count").textContent = `${hits.length} Song${hits.length === 1 ? "" : "s"}` + (tab === "set" && hits.length ? ` · ca. ${Math.max(1, Math.round(hits.reduce((n, s) => n + (s.lines || 30), 0) * 4.5 / 60))} Min` : "");
   const q = $("search").value.trim();
   const webCard = () => {
     if (q.length < 2) return;
@@ -72,6 +100,15 @@ function renderList() {
     li.querySelector(".t").textContent = `🌐 Im Web nach „${q}“ suchen`;
     li.onclick = () => webSearch(q);
     ul.append(li);
+    const ql = q.toLowerCase();
+    for (const t of THEMES.filter((t) => t.key.startsWith(ql) || ql.startsWith(t.key) || t.name.toLowerCase().includes(ql))) {
+      const c = document.createElement("li"); c.className = "web";
+      c.innerHTML = '<div class="meta"><div class="t"></div><div class="a"></div></div>';
+      c.querySelector(".t").textContent = `${t.icon} Thema „${t.name}“: ${t.songs.length} Lieder holen`;
+      c.querySelector(".a").textContent = "Liste ansehen und passende Akkorde automatisch suchen";
+      c.onclick = () => { $("listimp").click(); $("l-text").value = t.songs.slice(0, 25).join("\n"); $("l-msg").textContent = `Thema „${t.name}“: Zeilen anpassen oder löschen, dann Start.`; };
+      ul.append(c);
+    }
   };
   if (!hits.length) {
     const msg = tab === "set" ? "Die Setlist ist leer. Im Song auf „＋ Setlist“ tippen." : tab === "fav" ? "Noch keine Favoriten. Im Song auf ☆ tippen." : tab === "recent" ? "Noch nichts gespielt." : "Nichts gefunden. Über „＋ Neu“ einen Song hinzufügen.";
@@ -84,7 +121,7 @@ function renderList() {
     if (i === selIdx) li.className = "sel";
     li.innerHTML = `<div class="meta"><div class="t"></div><div class="a"></div></div>`;
     li.querySelector(".t").textContent = s.title;
-    li.querySelector(".a").textContent = s.artist;
+    li.querySelector(".a").textContent = [s.artist, diffLabel(s.id)].filter(Boolean).join(" · ");
     li.onclick = () => openSong(s.id);
     if (isFav(s.id)) li.insertAdjacentHTML("beforeend", '<span class="star">★</span>');
     if (tab !== "set") {
@@ -117,7 +154,8 @@ async function openSong(id) {
   const p = pref(id);
   current.transpose = p.transpose || 0;
   p.last = Math.floor(Date.now() / 1000); saveState();
-  page = 0; closeBig();
+  page = 0; closeBig(); clearNext();
+  if (p.bpm) Metronome.setBpm(p.bpm);
   $("title").textContent = current.title + (current.artist ? " – " + current.artist : "");
   setView(true);
   renderSong();
@@ -127,7 +165,12 @@ async function openSong(id) {
 
 function renderSong() {
   const { lines, chords } = Chords.analyze(current.text, eff(), simp());
-  const html = (l) => (l.chord ? l.text.split(/(\s+)/).map((t) => (Chords.parse(t) ? `<span class="c">${t}</span>` : esc(t))).join("") : esc(l.text));
+  const MARK = /^\s*@(Ich|Er|Sie|Beide|Alle)\s*$/i;
+  const vname = (l) => { const m = !l.chord && MARK.exec(l.text); return m ? m[1].toLowerCase().replace("ich", "er").replace("alle", "beide") : null; };
+  let curV = ""; const voice = lines.map((l) => { const v = vname(l); if (v) { curV = v; return "m:" + v; } return curV; });
+  const ICON = { sie: "👩 Sie", er: "👨 Er", beide: "👫 Beide" };
+  const html = (l) => (vname(l) ? ICON[vname(l)] : l.chord ? l.text.split(/(\s+)/).map((t) => (Chords.parse(t) ? `<span class="c">${t}</span>` : esc(t))).join("") : esc(l.text));
+  const cls = (i) => (voice[i].startsWith("m:") ? "vm v-" + voice[i].slice(2) : voice[i] ? "v-" + voice[i] : "");
   $("viewer").classList.toggle("paged", paged);
   if (paged) {
     // Blöcke aus Akkordzeile + Textzeile bzw. Tab-Gruppen, damit sie nicht über Spalten zerrissen werden
@@ -136,12 +179,13 @@ function renderSong() {
     for (let i = 0; i < lines.length; i++) {
       const l = lines[i];
       if (blank(l)) continue;
-      else if (isTab(l)) { let g = [html(l)]; while (i + 1 < lines.length && isTab(lines[i + 1])) g.push(html(lines[++i])); out.push(`<div class="blk">${g.join("\n")}</div>`); }
-      else if (l.chord && lines[i + 1] && !lines[i + 1].chord && !blank(lines[i + 1]) && !isTab(lines[i + 1])) { out.push(`<div class="blk">${html(l)}\n${html(lines[i + 1])}</div>`); i++; }
-      else out.push(`<div class="blk">${html(l)}</div>`);
+      else if (isTab(l)) { let g = [html(l)]; const k = i; while (i + 1 < lines.length && isTab(lines[i + 1])) g.push(html(lines[++i])); out.push(`<div class="blk ${cls(k)}">${g.join("\n")}</div>`); }
+      else if (l.chord && lines[i + 1] && !lines[i + 1].chord && !blank(lines[i + 1]) && !isTab(lines[i + 1])) { out.push(`<div class="blk ${cls(i)}">${html(l)}\n${html(lines[i + 1])}</div>`); i++; }
+      else out.push(`<div class="blk ${cls(i)}">${html(l)}</div>`);
     }
     $("tab").innerHTML = out.join("");
-  } else $("tab").innerHTML = lines.map(html).join("\n");
+  } else $("tab").innerHTML = lines.map((l, i) => `<span class="ln ${cls(i)}" data-c="${l.chord ? 1 : 0}">${html(l)}\n</span>`).join("");
+  curSpans = paged ? [] : [...$("tab").children]; curIdx = -1; updateCur();
   const strip = $("chordstrip");
   strip.innerHTML = chords.map(Chords.diagram).join("");
   strip.hidden = !showChords || !chords.length;
@@ -152,14 +196,17 @@ function renderSong() {
   $("simple").classList.toggle("on", simp() > 0);
   $("simple").textContent = ["🪶 Einfach", "🪶 Einfach ✓", "🪶 Noch einfacher ✓"][simp()];
   const nb = $("notebar"), note = pref(current.id).notes || "";
-  nb.hidden = !note; nb.textContent = "📝 " + note;
+  const tg = pref(current.id).tags || [];
+  nb.hidden = !note && !tg.length; nb.textContent = (note ? "📝 " + note : "") + (tg.length ? (note ? "     " : "") + "🏷 " + tg.join(", ") : "");
+  drawStrum();
   $("fav").textContent = isFav(current.id) ? "★" : "☆";
   $("fav").classList.toggle("on", isFav(current.id));
   const inSet = S.setlist.includes(current.id);
   $("setl").textContent = inSet ? "✓ In Setlist" : "＋ Setlist";
   $("setl").classList.toggle("on", inSet);
   const i = S.setlist.indexOf(current.id);
-  $("prev").hidden = $("next").hidden = i < 0;
+  $("prev").hidden = $("next").hidden = $("setpos").hidden = i < 0;
+  $("setpos").textContent = `${i + 1}/${S.setlist.length}`;
   $("prev").disabled = i <= 0;
   $("next").disabled = i < 0 || i >= S.setlist.length - 1;
   applySize();
@@ -215,7 +262,7 @@ function openBig() {
   lines.forEach((l, i) => {
     if (!l.chord) return;
     let lyric = "";
-    for (let j = i + 1; j < lines.length && !lines[j].chord; j++) if (lines[j].text.trim()) { lyric = lines[j].text.trim(); break; }
+    for (let j = i + 1; j < lines.length && !lines[j].chord; j++) if (lines[j].text.trim() && !/^\s*@\w+\s*$/.test(lines[j].text)) { lyric = lines[j].text.trim(); break; }
     for (const tok of l.text.trim().split(/\s+/)) if (Chords.parse(tok)) bigSeq.push({ chord: tok, lyric });
   });
   bigIdx = 0; big = true;
@@ -279,6 +326,7 @@ function setSpeed(f) {
 }
 function stopScroll() {
   scrolling = false; clearInterval(scrollTimer); clearInterval(countdown); Metronome.cancelCountIn();
+  if (metroByScroll) { Metronome.end(); metroByScroll = false; }
   $("scroll").classList.remove("on"); $("scroll").textContent = "▶ Auto-Scroll";
 }
 function startScroll() {
@@ -300,14 +348,51 @@ function startScroll() {
 }
 function beginScroll() {
   $("scroll").textContent = "⏸ Auto-Scroll";
+  if (S.settings.metro_auto && !Metronome.running) { Metronome.begin(); metroByScroll = true; }
   const v = $("viewer");
   let acc = 0;
   scrollTimer = setInterval(() => { // speed = Pixel pro Sekunde; Bruchteile aufsammeln
     acc += speed() / 20;
     const px = Math.floor(acc); acc -= px;
     if (px) v.scrollTop += px;
-    if (v.scrollTop + v.clientHeight >= v.scrollHeight - 2) stopScroll();
+    if (v.scrollTop + v.clientHeight >= v.scrollHeight - 2) scrollEnded();
   }, 50);
+}
+function clearNext() { clearInterval(nextTimer); nextTimer = null; $("toast").hidden = true; }
+function scrollEnded() {
+  stopScroll();
+  const i = S.setlist.indexOf(current.id);
+  if (!S.settings.auto_next || i < 0 || i >= S.setlist.length - 1) return;
+  const nid = S.setlist[i + 1], t = (songs.find((s) => s.id === nid) || {}).title || "";
+  let n = 5;
+  const show = () => { $("toast").hidden = false; $("toast").textContent = `Weiter in ${n} … ${t}  (tippen = abbrechen)`; };
+  show();
+  nextTimer = setInterval(() => { if (--n <= 0) { clearNext(); openSong(nid).then(startScroll); } else show(); }, 1000);
+}
+$("toast").onclick = clearNext;
+// Zeilenmarker: die Zeile auf ca. 30 % der Höhe wird hervorgehoben
+function updateCur() {
+  if (paged || !curSpans.length) return;
+  const v = $("viewer"), y = v.getBoundingClientRect().top + v.clientHeight * 0.3;
+  let lo = 0, hi = curSpans.length - 1;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (curSpans[m].getBoundingClientRect().top <= y) lo = m; else hi = m - 1; }
+  if (lo === curIdx) return;
+  curSpans.forEach((s) => s.classList.remove("cur"));
+  curIdx = lo; curSpans[lo].classList.add("cur");
+  if (curSpans[lo].dataset.c === "1" && curSpans[lo + 1]) curSpans[lo + 1].classList.add("cur");
+}
+let curRaf = 0;
+$("viewer").addEventListener("scroll", () => { if (!curRaf) curRaf = requestAnimationFrame(() => { curRaf = 0; updateCur(); }); }, { passive: true });
+
+// Schlagmuster
+const STRUM = { D: ["↓", ""], d: ["↓", "l"], U: ["↑", ""], u: ["↑", "l"], x: ["✕", "l"], "-": ["·", "p"] };
+function drawStrum() {
+  const own = pref(current.id).strum, sug = { 2: "D U", 3: "D d d", 6: "D d d U d u" }[Metronome.beats] || "D DU UDU";
+  const pat = own || sug, el = $("strumbar");
+  el.classList.toggle("sug", !own);
+  el.innerHTML = `<small>${own ? "Schlag:" : "Vorschlag (" + (Metronome.beats === 6 ? "6/8" : Metronome.beats + "/4") + "):"}</small>` +
+    [...pat].map((c) => (c === " " ? '<span class="gap"></span>' : STRUM[c] ? `<span class="s ${STRUM[c][1]}">${STRUM[c][0]}</span>` : "")).join("");
+  el.hidden = false;
 }
 const toggleScroll = () => (scrolling ? stopScroll() : startScroll());
 
@@ -454,7 +539,7 @@ $("f-ai").onclick = async () => {
 const fillSettings = () => {
   const c = S.settings;
   $("s-inst").value = c.instrument; $("s-idle").value = c.idle_minutes; $("s-nfrom").value = c.night_from; $("s-nto").value = c.night_to;
-  $("s-pedal").value = c.pedal; $("s-yt").value = c.video_url; $("s-count").value = c.count_in;
+  $("s-theme").value = localStorage.theme || "dark"; $("s-pedal").value = c.pedal; $("s-yt").value = c.video_url; $("s-next").value = c.auto_next; $("s-metroauto").value = c.metro_auto; $("s-count").value = c.count_in;
 };
 $("btn-settings").onclick = async () => {
   $("s-key").value = ""; fillSettings();
@@ -463,6 +548,11 @@ $("btn-settings").onclick = async () => {
   try {
     const c = await api("/api/config");
     $("s-msg").textContent = c.ai ? "✓ KI-Schlüssel ist hinterlegt." : "Noch kein KI-Schlüssel hinterlegt.";
+    api("/api/status").then((st) => {
+      $("s-status").textContent = [st.host && `Name: ${st.host}`, st.ip && `IP-Adresse: ${st.ip}`, st.temp != null && `Temperatur: ${st.temp} °C`, st.wifi && `WLAN-Signal: ${Math.round(st.wifi.quality / st.wifi.of * 100)} %`, st.disk_total_gb && `Speicher frei: ${st.disk_free_gb} von ${st.disk_total_gb} GB`, st.uptime_h != null && `Läuft seit: ${st.uptime_h} Std.`].filter(Boolean).join("\n");
+      const port = location.port ? ":" + location.port : "";
+      $("s-remote").textContent = `Am Handy im gleichen WLAN öffnen: http://${st.host || "ukulele"}.local${port}/remote.html` + (st.ip ? `  (oder http://${st.ip}${port}/remote.html)` : "");
+    }).catch(() => {});
     const v = await api("/api/version");
     $("s-ver").textContent = v.version ? `Installierte Version: ${v.version}` : "Installierte Version: unbekannt";
   } catch {}
@@ -471,7 +561,8 @@ $("setform").onsubmit = async (e) => {
   if (e.submitter?.value !== "ok") return;
   const c = S.settings;
   c.instrument = $("s-inst").value; c.idle_minutes = Math.max(1, Math.min(120, Number($("s-idle").value) || 5));
-  c.night_from = $("s-nfrom").value; c.night_to = $("s-nto").value; c.pedal = $("s-pedal").value;
+  c.night_from = $("s-nfrom").value; c.night_to = $("s-nto").value; localStorage.theme = $("s-theme").value; document.documentElement.dataset.theme = $("s-theme").value;
+  c.pedal = $("s-pedal").value; c.auto_next = Number($("s-next").value); c.metro_auto = Number($("s-metroauto").value);
   const yt = $("s-yt").value.trim();
   if (yt && !Fireplace.embedUrl(yt)) { alert("Der YouTube-Link wird nicht erkannt."); e.preventDefault(); return; }
   c.video_url = yt; c.count_in = Number($("s-count").value) || 0;
@@ -518,16 +609,41 @@ $("s-update").onclick = async () => {
 };
 
 // ---------- Notizen, Zufall, Liste importieren ----------
-$("notebtn").onclick = () => { $("n-text").value = pref(current.id).notes || ""; $("notedlg").showModal(); };
+$("notebtn").onclick = () => { const p = pref(current.id); $("n-text").value = p.notes || ""; $("n-tags").value = (p.tags || []).join(", "); $("n-strum").value = p.strum || ""; $("notedlg").showModal(); };
+$("n-strumpre").onchange = (e) => { if (e.target.value) $("n-strum").value = e.target.value; e.target.value = ""; };
 $("notedlg").querySelector("form").onsubmit = (e) => {
   if (e.submitter?.value !== "ok") return;
   const t = $("n-text").value.trim().slice(0, 500);
-  if (t) pref(current.id).notes = t; else delete pref(current.id).notes;
+  const p = pref(current.id);
+  if (t) p.notes = t; else delete p.notes;
+  const tg = $("n-tags").value.split(",").map((x) => x.trim()).filter(Boolean).slice(0, 6);
+  if (tg.length) p.tags = tg; else delete p.tags;
+  const st = $("n-strum").value.trim();
+  if (/^[DUdux\- ]{1,30}$/.test(st)) p.strum = st; else delete p.strum;
   saveState(); renderSong();
 };
+$("sortsel").onchange = (e) => { sortBy = e.target.value; localStorage.sortBy = sortBy; renderList(); };
+$("tagsel").onchange = (e) => { tagF = e.target.value; renderList(); };
+document.querySelectorAll(".voice").forEach((b) => (b.onclick = () => {
+  const t = $("f-text"), at = t.selectionStart;
+  t.setRangeText(`${at && t.value[at - 1] !== "\n" ? "\n" : ""}@${b.dataset.v}\n`, at, t.selectionEnd, "end"); t.focus();
+}));
+Metronome.onChange = (v) => { if (current) { pref(current.id).bpm = v; saveState(); } };
 $("random").onclick = () => { const v = visibleSongs(); const pool = v.length ? v : songs; if (pool.length) openSong(pool[Math.floor(Math.random() * pool.length)].id); };
 let listCancel = false;
 $("listimp").onclick = () => { $("l-res").innerHTML = ""; $("l-msg").textContent = ""; $("l-go").disabled = false; listCancel = false; $("listdlg").showModal(); };
+function openThemes() {
+  const g = $("theme-grid"); g.innerHTML = "";
+  for (const t of THEMES) {
+    const b = document.createElement("button");
+    b.innerHTML = `${t.icon} ${esc(t.name)}<small>${t.songs.length} Lieder</small>`;
+    b.onclick = () => { $("themedlg").close(); $("listimp").click(); $("l-text").value = t.songs.slice(0, 25).join("\n"); $("l-msg").textContent = `Thema „${t.name}“: Zeilen anpassen oder löschen, dann Start.`; };
+    g.append(b);
+  }
+  $("themedlg").showModal();
+}
+$("themebtn").onclick = openThemes;
+$("theme-close").onclick = () => $("themedlg").close();
 $("l-close").onclick = () => { listCancel = true; $("listdlg").close(); loadAll(); };
 $("l-go").onclick = async () => {
   const lines = [...new Set($("l-text").value.split("\n").map((l) => l.trim()).filter((l) => l.length >= 3))].slice(0, 25);
@@ -619,5 +735,39 @@ addEventListener("keydown", (e) => {
   else if (e.key === "ArrowLeft") goSetlist(-1);
   else if (e.key === "t" || e.key === "T") transpose(e.shiftKey ? -1 : 1);
 });
+
+// ---------- Fernbedienung (nur auf dem Pi-Bildschirm) und Update-Hinweis ----------
+const isDisplay = params.has("idle") || params.has("display");
+if (isDisplay) {
+  let rseq = null, lastStatus = "";
+  const runCmd = (c) => {
+    if (c === "fire") { Fireplace.active ? Fireplace.stop() : startFire(); return; }
+    if (Fireplace.active) Fireplace.stop();
+    lastInput = Date.now();
+    if (c === "home") return setView(false);
+    if (!current) return;
+    ({ scroll: toggleScroll, faster: () => setSpeed(1.25), slower: () => setSpeed(0.8), tup: () => transpose(1), tdown: () => transpose(-1),
+      next: () => goSetlist(1), prev: () => goSetlist(-1), big: () => (big ? closeBig() : openBig()), pagenext: () => (big ? bigStep(1) : turnPage(1)),
+      pageprev: () => (big ? bigStep(-1) : turnPage(-1)), simple: () => $("simple").click(), capoup: () => $("capoup").click(), capodown: () => $("capodn").click() })[c]?.();
+  };
+  setInterval(async () => {
+    try {
+      const r = await api(`/api/remote?since=${rseq ?? 0}`);
+      if (rseq === null) { rseq = r.seq; return; } // alte Befehle nicht nachholen
+      rseq = r.seq;
+      for (const c of r.cmds) {
+        if (c.cmd === "open") { if (Fireplace.active) Fireplace.stop(); lastInput = Date.now(); openSong(c.arg).catch(() => {}); } else runCmd(c.cmd);
+      }
+      const st = current ? { id: current.id, title: current.title, scrolling, speed: speed(), transpose: current.transpose, big, simple: simp(), capo: pref(current.id).capo || 0, fire: Fireplace.active } : { fire: Fireplace.active };
+      const js = JSON.stringify(st);
+      if (js !== lastStatus || r.cmds.length) { lastStatus = js; post("/api/remote-status", { status: st }).catch(() => {}); }
+    } catch {}
+  }, 1000);
+  setInterval(() => lastStatus && post("/api/remote-status", { status: JSON.parse(lastStatus) }).catch(() => {}), 8000);
+}
+async function bgUpdateCheck() {
+  try { const u = await api("/api/update-check"); $("btn-settings").classList.toggle("badge", !!u.newer && !!u.current); $("btn-settings").title = u.newer ? "Einstellungen – Update verfügbar" : "Einstellungen"; } catch {}
+}
+setTimeout(bgUpdateCheck, 15000); setInterval(bgUpdateCheck, 6 * 3600 * 1000);
 
 loadAll().then(() => $("search").focus());

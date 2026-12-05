@@ -81,6 +81,19 @@ Echtes Abschalten des Monitors (Stromsparen) braucht Systemrechte und ist nicht 
 - **📝 Notiz** pro Song, **🕘 Zuletzt** gespielt, **🎲 Zufall**.
 - **Bluetooth-Lautsprecher** (für Metronom-Ton): in der Pi-Oberfläche oben rechts das Bluetooth-Symbol → Lautsprecher koppeln (Pi OS Desktop).
 
+## Mehr Funktionen
+
+- **Handy-Fernbedienung:** Am Handy (gleiches WLAN) `http://<hostname>.local:8080/remote.html` öffnen (die genaue Adresse steht in ⚙). Song wählen, Auto-Scroll, Tempo, Tonart, Kapo, Vereinfachen, große Ansicht, blättern, Setlist vor/zurück, Kamin an/aus. Der Pi-Bildschirm zeigt dabei den Song.
+- **Mitlauf-Markierung:** Die Zeile in der oberen Bildschirmhälfte ist hervorgehoben, auch beim Auto-Scroll.
+- **Schlagmuster:** Pro Song unter 📝 eintragbar (D = runter, U = hoch, d/u = leise, - = Pause). Ohne eigenes Muster gibt es einen Vorschlag passend zur Metronom-Taktart.
+- **Tempo pro Song:** Die BPM des Metronoms werden pro Song gemerkt. In ⚙ kann das Metronom automatisch mit dem Auto-Scroll starten.
+- **Setlist-Abend:** „Song 3/8“ und geschätzte Dauer; in ⚙ „nach Song-Ende automatisch weiter“ (5 Sekunden Pause, Tippen bricht ab).
+- **Sortieren/Filtern:** A–Z, nach Interpret oder „leicht → schwer“ (nach den Griffen); Stichworte pro Song unter 📝 (z. B. „Weihnachten“) und Filter dafür.
+- **Themen:** 🎄 Themen (oder einfach „Weihnachten“, „Geburtstag“, „Lagerfeuer“ … ins Suchfeld tippen) liefert eine Liste passender Lieder, die per Listen-Import samt Akkorden geholt wird.
+- **Duett:** Im Song-Editor die Knöpfe 👩 Sie / 👨 Er / 👫 Beide fügen Marken (`@Sie`) ein; die folgenden Zeilen werden farbig.
+- **Pi-Status** (Temperatur, WLAN, Speicher, IP) in ⚙. Ein roter Punkt am ⚙ zeigt ein verfügbares Update an.
+- **Darstellung:** Dunkel oder Hell in ⚙.
+
 ## Songs per Liste holen
 
 Alle Songs einer Seite wie Ultimate Guitar automatisch zu übernehmen ist nicht vorgesehen (Nutzungsbedingungen und Urheberrecht). Stattdessen: Bibliothek → **📋 Liste importieren**, pro Zeile „Interpret - Titel“ (bis 25 auf einmal). Für jede Zeile wird der beste Akkord-Treffer gesucht und gespeichert; vorhandene Songs bleiben unberührt.
