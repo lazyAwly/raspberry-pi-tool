@@ -273,7 +273,7 @@ async function webSearch(q) {
       const li = document.createElement("li");
       li.innerHTML = '<div class="t"></div><div class="h"></div><div class="sn"></div>';
       li.querySelector(".t").textContent = r.title;
-      li.querySelector(".h").innerHTML = (r.chords ? "<b>★</b> " : "") + esc(r.host);
+      li.querySelector(".h").innerHTML = (r.chords ? "<b>★</b> " : "") + esc(r.host) + (r.listing ? " · Übersicht, kein einzelner Song" : "");
       li.querySelector(".sn").textContent = r.snippet;
       li.onclick = () => importResult(r, q);
       $("web-list").append(li);

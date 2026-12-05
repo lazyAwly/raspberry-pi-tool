@@ -239,9 +239,14 @@ CHORD_SITES = ("ultimate-guitar.com", "chordie.com", "e-chords.com", "ukutabs.co
                "guitartabs.cc", "chordsandlyrics.com", "ukulelehelp.com", "chords-and-tabs.net", "tabs4acoustic.com", "songsterr.com", "uke-leele.com")
 
 
-def web_search(q, instrument="uke"):
-    extra = {"guitar": "chords guitar", "bari": "chords baritone ukulele", "uke": "chords ukulele"}.get(instrument, "chords")
-    query = f"{q} {extra}"
+def _is_listing(url):
+    """Interpret-/Suchübersichten statt einzelner Songs (z. B. ultimate-guitar.com/artist/...)."""
+    path = urllib.parse.urlparse(url).path.lower()
+    return any(x in path for x in ("/artist/", "/artists/", "/search", "/top", "/browse", "/bands/"))
+
+
+def _search_once(query):
+    """Fragt nacheinander DuckDuckGo und Bing; gibt (Ergebnisse, letzter Fehler) zurück."""
     engines = [
         ("https://html.duckduckgo.com/html/?" + urllib.parse.urlencode({"q": query}), _parse_ddg),
         ("https://www.bing.com/search?" + urllib.parse.urlencode({"q": query, "setlang": "de"}), _parse_bing),
@@ -258,15 +263,58 @@ def web_search(q, instrument="uke"):
                     continue
                 seen.add(target)
                 results.append({"title": title, "url": target, "host": host.removeprefix("www."), "snippet": snippet[:200],
-                                "chords": any(host.endswith(x) for x in CHORD_SITES)})
+                                "chords": any(host.endswith(x) for x in CHORD_SITES), "listing": _is_listing(target)})
             if results:
-                results.sort(key=lambda r: not r["chords"])  # Akkord-Seiten zuerst (stabile Sortierung)
-                return results[:10]
+                return results, None
         except (urllib.error.URLError, OSError, ValueError) as e:
             last_err = e
-    if last_err:
-        raise OSError(f"Suche nicht erreichbar: {last_err}")
-    return []
+    return [], last_err
+
+
+def _ug_search(q, instrument):
+    """Suche direkt bei Ultimate-Guitar (findet Interpret, Titel oder beides). Gibt Akkord-Seiten nach Beliebtheit zurück."""
+    page, _ = _fetch("https://www.ultimate-guitar.com/search.php?" + urllib.parse.urlencode({"search_type": "title", "value": q}))
+    m = re.search(r'class="js-store"[^>]*data-content="([^"]+)"', page)
+    if not m:
+        return []
+    try:
+        items = json.loads(html.unescape(m.group(1)))["store"]["page"]["data"]["results"]
+    except (ValueError, KeyError, TypeError):
+        return []
+    want = ["Ukulele Chords", "Chords"] if instrument in ("uke", "bari") else ["Chords", "Tabs"]
+    items = [r for r in items if r.get("type") in want and str(r.get("tab_url", "")).startswith("https://tabs.ultimate-guitar.com/")]
+    items.sort(key=lambda r: (want.index(r["type"]), -int(r.get("votes") or 0)))
+    per_song, out = {}, []
+    for r in items:
+        key = (r.get("artist_name"), r.get("song_name"))
+        if per_song.get(key, 0) >= 2:  # höchstens 2 Versionen je Song
+            continue
+        per_song[key] = per_song.get(key, 0) + 1
+        details = [r["type"], f"Version {r.get('version')}"]
+        if r.get("rating"):
+            details.append(f"★ {float(r['rating']):.1f} ({r.get('votes')} Bewertungen)")
+        if r.get("tonality_name"):
+            details.append(f"Tonart {r['tonality_name']}")
+        out.append({"title": f"{r.get('artist_name')} – {r.get('song_name')}", "url": r["tab_url"], "host": "ultimate-guitar.com",
+                    "snippet": " · ".join(details), "chords": True, "listing": False})
+    return out[:15]
+
+
+def web_search(q, instrument="uke"):
+    results, err = [], None
+    try:
+        results = _ug_search(q, instrument)
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        err = e
+    if len(results) < 3:  # zu wenig: allgemeine Suchmaschinen ergänzen
+        extra = {"guitar": "chords guitar", "bari": "chords baritone ukulele", "uke": "chords ukulele"}.get(instrument, "chords")
+        more, err2 = _search_once(f"{q} {extra}")
+        seen = {r["url"] for r in results}
+        results += [r for r in more if r["url"] not in seen and r["chords"]]  # nur bekannte Akkord-Seiten, sonst Rauschen
+        err = err if results else (err or err2)
+    if not results and err and not (isinstance(err, urllib.error.HTTPError) and err.code == 404):
+        raise OSError(f"Suche nicht erreichbar: {err}")
+    return results[:15]
 
 
 # ---------- Einstellungen (API-Schlüssel) und KI ----------
