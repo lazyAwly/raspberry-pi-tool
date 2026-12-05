@@ -1,0 +1,4 @@
+[Desktop Entry]
+Type=Application
+Name=Ukulele Kiosk
+Exec=/opt/ukulele/deploy/kiosk.sh

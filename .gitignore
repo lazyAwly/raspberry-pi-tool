@@ -2,3 +2,4 @@ static/media/*
 !static/media/.gitkeep
 __pycache__/
 data/
+dist/

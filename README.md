@@ -31,17 +31,29 @@ Lege Videos (`.mp4`/`.webm`, am besten 1080p H.264) in `static/media/`; bei mehr
 
     sh deploy/fetch-fire-video.sh <direkte-URL-zur-mp4>
 
-## Starten
+## SD-Karte mit fertigem Image (empfohlen)
+
+1. Auf GitHub unter **Releases** die Datei `ukulele-pi-….img.xz` herunterladen (nicht entpacken).
+2. **Raspberry Pi Imager** öffnen → Gerät „Raspberry Pi 4" → Betriebssystem ganz unten **„Eigenes Image verwenden"** → die `.img.xz` wählen → SD-Karte wählen.
+3. Wenn der Imager nach den Einstellungen fragt: **Bearbeiten** und Benutzername/Passwort, **WLAN** (Name, Passwort, Land `DE`), Hostname (z. B. `ukulele`) und SSH eintragen. Schreiben.
+4. SD-Karte in den Pi, Strom an. Beim **ersten Start** installiert der Pi einmalig den Browser (Chromium) aus dem Internet – das dauert ein paar Minuten, der Bildschirm bleibt so lange leer. Danach startet die App im Vollbild, bei jedem Start.
+5. Vom Handy: `http://ukulele.local:8080` (bzw. `http://<hostname>.local:8080`).
+
+Wenn der Imager keine Einstellungen für eigene Images anbietet, führt dich der Pi beim ersten Start am Bildschirm durch die Einrichtung (Tastatur nötig).
+
+Das Image bauen: unter **Actions → „SD-Karten-Image bauen" → Run workflow**. Das Ergebnis erscheint unter Releases. Lokal: `sudo tools/build-image.sh`.
+
+Das Feuer-Video kommt auf den Pi per `scp video.mp4 <benutzer>@<hostname>.local:/opt/ukulele/static/media/`.
+
+## Starten ohne Image
 
 Zum Testen: `python3 server.py` und `http://localhost:8080` öffnen.
 
-Dauerhaft auf dem Pi (Raspberry Pi OS mit Desktop, frisch aufgesetzt; ein bestehendes MagicMirror kann dafür überschrieben werden):
+Auf einem bereits eingerichteten Pi (Raspberry Pi OS mit Desktop und Chromium):
 
     git clone https://github.com/lazyAwly/raspberry-pi-tool /home/pi/raspberry-pi-tool
     sudo sh /home/pi/raspberry-pi-tool/deploy/install.sh
     sudo reboot
-
-Der Server läuft als Dienst, Chromium startet im Vollbild und darf das Mikrofon ohne Nachfrage nutzen (USB-Mikrofon anschließen).
 
 ## Tastatur
 
