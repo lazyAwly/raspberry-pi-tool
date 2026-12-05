@@ -77,13 +77,15 @@
     <button id="clearf" hidden title="Interpret- und Stichwort-Filter aufheben">✕ Filter aufheben</button>
     <button id="discover">✨ Entdecken</button>
     <button id="setprint" hidden title="Setlist als Liste ausdrucken">🖨 Setlist drucken</button>
-    <span id="count"></span>
+    <span id="count"></span><span id="streak"></span>
   </div>
   <div id="discmenu" hidden>
     <button id="random" title="Zufälliger Song aus der Liste">🎲 Zufälliger Song</button>
     <button id="themebtn" title="Songs nach Thema wie Weihnachten oder Geburtstag holen">🎄 Themen (Weihnachten, Geburtstag …)</button>
     <button id="listimp" title="Mehrere Songs per Namensliste holen">📋 Liste importieren</button>
     <button id="popbtn" title="Aktuelle Charts und beliebte Songs aller Zeiten zum Hinzufügen">🔥 Beliebte Songs</button>
+    <button id="findbtn" title="Welche Songs kannst du mit deinen Akkorden spielen?">🧩 Akkord-Finder</button>
+    <button id="quizbtn" title="Akkorde erkennen – Spiel für Kinder">🎓 Akkord-Quiz</button>
     <button id="selmode" title="Mehrere Songs markieren: zur Setlist, Favorit oder löschen">☑ Auswählen</button>
   </div>
   <ul id="list"></ul>
@@ -207,6 +209,23 @@
   <ul id="l-res"></ul>
   <p id="l-msg" class="msg"></p>
   <div class="row"><span class="sp"></span><button id="l-close">Schließen</button><button id="l-go" class="on">Start</button></div>
+</dialog>
+
+<dialog id="finddlg">
+  <h2>Akkord-Finder</h2>
+  <p class="msg">Tippe die Akkorde an, die du schon kannst. Unten siehst du alle passenden Songs.</p>
+  <div id="fd-chips"></div>
+  <p id="fd-msg" class="msg"></p>
+  <ul id="fd-list"></ul>
+  <div class="row"><span class="sp"></span><button id="fd-close">Schließen</button></div>
+</dialog>
+
+<dialog id="quizdlg">
+  <h2>Akkord-Quiz</h2>
+  <div id="qz-dia"></div>
+  <div id="qz-opts"></div>
+  <p id="qz-msg" class="msg"></p>
+  <div class="row"><span id="qz-score" class="msg"></span><span class="sp"></span><button id="qz-close">Schließen</button></div>
 </dialog>
 
 <dialog id="popdlg">

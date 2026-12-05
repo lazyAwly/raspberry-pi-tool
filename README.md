@@ -137,3 +137,9 @@ Auf einem bereits eingerichteten Pi (Raspberry Pi OS mit Desktop und Chromium):
 ## Tastatur
 
 Bibliothek: ↑/↓ wählen, Enter öffnen. Song: Leertaste Auto-Scroll, B große Akkorde, P Seiten, Bild↓/↑ Pedal, ↑/↓ Tempo, +/− Schrift, T transponieren (Shift = abwärts), ←/→ vorheriger/nächster Setlist-Song, Esc zurück.
+
+## Neu: Akkord-Finder, Akkord-Quiz, Übungsserie
+
+- **🧩 Akkord-Finder** (✨ Entdecken): Akkorde antippen, die du kannst – die App zeigt alle Songs der Bibliothek, die du damit komplett spielen kannst, plus Songs, bei denen nur ein Akkord fehlt.
+- **🎓 Akkord-Quiz** (✨ Entdecken): Griffbild erkennen, aus 4 Namen wählen, mit Punktestand – gut für Kinder.
+- **🔥 Übungsserie**: Neben dem Songzähler steht „N Tage in Folge“, sobald an mehreren Tagen hintereinander ein Song geöffnet wurde (pro Browser gespeichert).

@@ -1314,3 +1314,92 @@ setTimeout(bgUpdateCheck, 15000); setInterval(bgUpdateCheck, 6 * 3600 * 1000);
 setIcon("btn-tuner", "tuner"); setIcon("btn-metro", "metro"); setIcon("fire", "flame"); setIcon("btn-settings", "sliders");
 setIcon("add", "plus", "Neu"); setIcon("back", "back", "Bibliothek"); setIcon("fav", "star"); setIcon("morebtn", "more", "Mehr");
 loadAll().then(() => $("search").focus());
+
+
+// ---------- Akkord-Finder, Quiz, Übungsserie ----------
+const dayKey = (d) => d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
+function noteDay() {
+  try {
+    const k = dayKey(new Date()), a = JSON.parse(localStorage.getItem("playdays") || "[]");
+    if (!a.includes(k)) { a.push(k); localStorage.setItem("playdays", JSON.stringify(a.slice(-400))); }
+  } catch {}
+  showStreak();
+}
+function showStreak() {
+  let n = 0;
+  try {
+    const a = new Set(JSON.parse(localStorage.getItem("playdays") || "[]")), d = new Date();
+    if (!a.has(dayKey(d))) d.setDate(d.getDate() - 1);
+    while (a.has(dayKey(d))) { n++; d.setDate(d.getDate() - 1); }
+  } catch {}
+  $("streak").textContent = n >= 2 ? " · 🔥 " + n + " Tage in Folge" : "";
+}
+if (!isDisplay) { showStreak(); const _os = openSong; openSong = async function (id) { const r = await _os(id); noteDay(); return r; }; }
+
+const fdSel = new Set();
+let fdAll = null;
+async function fdLoad() {
+  $("fd-msg").textContent = "Lade …";
+  try {
+    const t = await api("/api/songs-text"), by = Object.fromEntries(songs.map((s) => [s.id, s]));
+    fdAll = Object.entries(t).filter(([id]) => by[id]).map(([id, x]) => ({ s: by[id], c: Chords.analyze(x).chords }));
+  } catch { fdAll = null; $("fd-msg").textContent = "Konnte Songs nicht laden."; return; }
+  const n = new Map();
+  for (const r of fdAll) for (const c of r.c) n.set(c, (n.get(c) || 0) + 1);
+  const top = [...n].sort((a, b) => b[1] - a[1]).slice(0, 30).map((x) => x[0]);
+  $("fd-chips").innerHTML = "";
+  for (const c of top) {
+    const b = document.createElement("button");
+    b.textContent = c; b.className = "chip" + (fdSel.has(c) ? " on" : "");
+    b.onclick = () => { fdSel.has(c) ? fdSel.delete(c) : fdSel.add(c); b.classList.toggle("on"); fdShow(); };
+    $("fd-chips").append(b);
+  }
+  fdShow();
+}
+function fdShow() {
+  const ul = $("fd-list"); ul.innerHTML = "";
+  if (!fdAll) return;
+  if (!fdSel.size) { $("fd-msg").textContent = "Wähle mindestens einen Akkord."; return; }
+  const ok = [], near = [];
+  for (const r of fdAll) {
+    if (!r.c.length) continue;
+    const miss = r.c.filter((c) => !fdSel.has(c));
+    if (!miss.length) ok.push([r.s, ""]); else if (miss.length === 1) near.push([r.s, "fehlt: " + miss[0]]);
+  }
+  $("fd-msg").textContent = ok.length + " Songs komplett spielbar" + (near.length ? ", " + near.length + " fast (1 Akkord fehlt)" : "") + ".";
+  for (const [s, note] of [...ok, ...near].slice(0, 60)) {
+    const li = document.createElement("li");
+    li.textContent = s.title + (s.artist ? " – " + s.artist : "") + (note ? "  (" + note + ")" : "");
+    li.onclick = () => { $("finddlg").close(); openSong(s.id); };
+    ul.append(li);
+  }
+}
+$("findbtn").onclick = () => { $("discmenu").hidden = true; $("finddlg").showModal(); fdLoad(); };
+$("fd-close").onclick = () => $("finddlg").close();
+
+const QPOOL = ["C", "D", "E", "F", "G", "A", "Am", "Dm", "Em", "G7", "C7", "D7", "A7", "Bm", "B7", "E7"];
+let qAns = "", qScore = 0, qTotal = 0, qStreak = 0;
+function quizNext() {
+  const pool = QPOOL.filter((c) => Chords.voicing(c));
+  const a = pool[Math.floor(Math.random() * pool.length)];
+  const opts = new Set([a]);
+  while (opts.size < Math.min(4, pool.length)) opts.add(pool[Math.floor(Math.random() * pool.length)]);
+  qAns = a;
+  $("qz-dia").innerHTML = Chords.diagram(a).replace(/<text[^>]*class="cn"[^>]*>[^<]*<\/text>/, "");
+  $("qz-msg").textContent = "Welcher Akkord ist das?";
+  $("qz-opts").innerHTML = "";
+  for (const o of [...opts].sort(() => Math.random() - 0.5)) {
+    const b = document.createElement("button"); b.textContent = o;
+    b.onclick = () => {
+      if ($("qz-opts").dataset.done) return;
+      $("qz-opts").dataset.done = "1"; qTotal++;
+      if (o === qAns) { qScore++; qStreak++; b.classList.add("on"); $("qz-msg").textContent = "Richtig! 🎉" + (qStreak >= 3 ? " " + qStreak + " in Folge" : ""); Chords.play(a); }
+      else { qStreak = 0; $("qz-msg").textContent = "Das war " + qAns + "."; for (const x of $("qz-opts").children) if (x.textContent === qAns) x.classList.add("on"); }
+      $("qz-score").textContent = qScore + " von " + qTotal + " richtig";
+      setTimeout(() => { delete $("qz-opts").dataset.done; if ($("quizdlg").open) quizNext(); }, 1600);
+    };
+    $("qz-opts").append(b);
+  }
+}
+$("quizbtn").onclick = () => { $("discmenu").hidden = true; qScore = qTotal = qStreak = 0; $("qz-score").textContent = ""; delete $("qz-opts").dataset.done; $("quizdlg").showModal(); quizNext(); };
+$("qz-close").onclick = () => $("quizdlg").close();
