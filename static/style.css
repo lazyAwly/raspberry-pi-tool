@@ -323,3 +323,10 @@ body.bw #tab { line-height:1.75; }
 .bwchip.on { opacity:1; border-color:#fff; transform:scale(1.08); }
 #s-bwchips { grid-column:1 / -1; }
 #big-now svg { height:min(40vh,50vw); }
+
+#bwbar { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; padding:.5rem 1.2rem; background:var(--glass); -webkit-backdrop-filter:blur(22px); backdrop-filter:blur(22px); border-bottom:1px solid var(--line2); }
+#bwbar small { color:var(--muted); margin-right:.3rem; }
+#bwbar .bwhelp { margin-left:.6rem; }
+.bwt { min-width:3.6rem; height:3.6rem; border-radius:1rem; border:4px solid transparent; font:800 1.4rem system-ui; cursor:pointer; box-shadow:0 2px 6px rgba(0,0,0,.4); }
+.bwt.on { border-color:#fff; transform:scale(1.12); box-shadow:0 0 0 3px rgba(255,255,255,.35); }
+#bwquick.on { background:var(--accent); }

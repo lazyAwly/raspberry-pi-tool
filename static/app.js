@@ -318,6 +318,7 @@ function renderSong() {
   const strip = $("chordstrip");
   strip.innerHTML = chords.map(bwDiagram).join("");
   strip.hidden = !showChords || !chords.length;
+  drawBwBar(chords);
   $("chords").classList.toggle("on", showChords);
   $("tkey").textContent = (current.transpose > 0 ? "+" : "") + current.transpose;
   $("capo").textContent = pref(current.id).capo || 0;
@@ -566,8 +567,28 @@ function bwDiagram(tok) {
   return svg.replace(m[0], `viewBox="0 0 ${w} ${h + 9}" width="${pw}" height="${ph + 9 * k}"`)
     .replace(/<\/svg>$/, ts.map((t, i) => `<circle cx="${x0 + i * 7}" cy="${h + 4}" r="3" fill="${bwColor(t.pc)}" stroke="#888" stroke-width=".5"/>`).join("") + "</svg>");
 }
-function applyBw() { document.body.classList.toggle("bw", !!S.settings.boomwhackers); $("bwbtn").classList.toggle("on", !!S.settings.boomwhackers); }
-$("bwbtn").onclick = () => { S.settings.boomwhackers = S.settings.boomwhackers ? 0 : 1; saveState(); applyBw(); if (current) { renderSong(); if (big) openBig(); } };
+function applyBw() { document.body.classList.toggle("bw", !!S.settings.boomwhackers); $("bwquick").classList.toggle("on", !!S.settings.boomwhackers); }
+$("bwquick").onclick = () => { S.settings.boomwhackers = S.settings.boomwhackers ? 0 : 1; saveState(); applyBw(); if (current) { renderSong(); if (big) openBig(); } };
+
+// Leiste oben im Song: welche Boomwhacker dieser Song braucht. Antippen = diesen Ton halte ich (bis zu 3)
+function drawBwBar(chords) {
+  const bar = $("bwbar");
+  bar.hidden = !S.settings.boomwhackers || !chords.length;
+  if (bar.hidden) return;
+  const need = new Set(chords.flatMap((c) => Chords.tones(c).map((t) => t.pc)));
+  const order = [0, 2, 4, 5, 7, 9, 11, 1, 3, 6, 8, 10].filter((pc) => need.has(pc)), mine = bwMine() || [];
+  bar.innerHTML = `<small>Boomwhacker für diesen Song:</small>`;
+  for (const pc of order) {
+    const b = Object.assign(document.createElement("button"), { type: "button", textContent: BWN[pc], className: "bwt" + (mine.includes(pc) ? " on" : "") });
+    b.style.background = bwColor(pc); b.style.color = bwText(pc); b.title = mine.includes(pc) ? "Dein Boomwhacker (nochmal tippen = abwählen)" : "Tippen: diesen Boomwhacker halte ich";
+    b.onclick = () => {
+      const m = mine.includes(pc) ? mine.filter((x) => x !== pc) : [...mine, pc].slice(-3);
+      S.settings.bw_note = m.length ? m.join(",") : "all"; saveState(); renderSong(); if (big) openBig();
+    };
+    bar.append(b);
+  }
+  bar.insertAdjacentHTML("beforeend", `<small class="bwhelp">${mine.length ? "Deine Farbe leuchtet im Text. Nochmal tippen = abwählen." : "Tippe deine Farbe an, dann siehst du nur noch sie."}</small>`);
+}
 
 // Einstellungen: eigene Boomwhacker-Farben als Auswahl-Kacheln (höchstens 3)
 let bwSel = [];
