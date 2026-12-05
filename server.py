@@ -990,6 +990,12 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json({"ok": True, "key": trash_song(p)})
         return self._json({"error": "nicht gefunden"}, 404)
 
+    def end_headers(self):
+        # Statische Dateien immer neu prüfen lassen, damit nach einem Update nie alte und neue Teile gemischt werden
+        if not any(b"Cache-Control" in h for h in getattr(self, "_headers_buffer", [])):
+            self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
+
     def log_message(self, fmt, *args):
         pass
 

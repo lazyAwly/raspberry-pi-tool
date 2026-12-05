@@ -353,7 +353,7 @@ function setView(song) {
   $("songbar").hidden = !song;
   $("back").hidden = !song;
   if (!song) {
-    stopScroll(); closeBig(); setFocus(false); $("morepanel").hidden = true; $("pageinfo").hidden = true; current = null; $("title").textContent = "Ukulele"; $("chordstrip").hidden = true; $("strumbar").hidden = true; $("notebar").hidden = true;
+    stopScroll(); closeBig(); setFocus(false); $("morepanel").hidden = true; $("pageinfo").hidden = true; current = null; $("title").textContent = "Ukulele"; $("chordstrip").hidden = true; $("strumbar").hidden = true; $("notebar").hidden = true; $("bwbar").hidden = true; $("library").scrollTop = 0; window.scrollTo(0, 0);
     renderList(); $("search").focus();
   }
 }
@@ -1230,6 +1230,15 @@ if (isDisplay) {
       if (js !== lastStatus || r.cmds.length) { lastStatus = js; post("/api/remote-status", { status: st }).catch(() => {}); }
     } catch {}
   }, 1000);
+  // Nach einem Update die Seite neu laden, sobald gerade niemand etwas bedient
+  let ver0 = null;
+  setInterval(async () => {
+    try {
+      const v = (await api("/api/version")).version;
+      if (ver0 === null) ver0 = v;
+      else if (v && v !== ver0 && Date.now() - lastInput > 2 * 60 * 1000 && !scrolling && !document.querySelector("dialog[open]")) location.reload();
+    } catch {}
+  }, 60000);
   // Täglicher Neustart der Seite gegen Speicherlecks, nachts gegen 4 Uhr wenn nichts los ist
   setInterval(() => {
     const t = new Date(), day = t.toDateString();
