@@ -66,7 +66,7 @@ YT_RE = re.compile(r"^https://(www\.|m\.|music\.)?(youtube\.com|youtu\.be|youtub
 INSTRUMENT_IDS = ("uke", "bari", "guitar", "gdrop", "gdadgad", "geb", "piano")
 HEX = re.compile(r"#[0-9a-fA-F]{6}")
 CHORD_NAME = re.compile(r"[A-G][#b]?[A-Za-z0-9+\-/#]{0,10}")
-SETTING_DEFAULTS = {"focus_auto": 1, "col_sie": "#ff9ec4", "col_er": "#8ec5ff", "video_url": "", "instrument": "uke", "idle_minutes": 5, "night_from": "", "night_to": "", "pedal": "page", "count_in": 0, "auto_next": 0, "metro_auto": 0, "metro_sound": "click", "boomwhackers": 0}
+SETTING_DEFAULTS = {"focus_auto": 1, "col_sie": "#ff9ec4", "col_er": "#8ec5ff", "video_url": "", "instrument": "uke", "idle_minutes": 5, "night_from": "", "night_to": "", "pedal": "page", "count_in": 0, "auto_next": 0, "metro_auto": 0, "metro_sound": "click", "boomwhackers": 0, "bw_note": "all"}
 
 
 def _settings(raw):
@@ -87,6 +87,8 @@ def _settings(raw):
     for k in ("auto_next", "metro_auto", "focus_auto", "boomwhackers"):
         if raw.get(k) in (0, 1, True, False):
             out[k] = int(raw[k])
+    if raw.get("bw_note") in ["all", "root"] + [str(i) for i in range(12)]:
+        out["bw_note"] = raw["bw_note"]
     if raw.get("metro_sound") in ("click", "bass", "shaker"):
         out["metro_sound"] = raw["metro_sound"]
     if raw.get("pedal") in ("page", "chord", "off"):

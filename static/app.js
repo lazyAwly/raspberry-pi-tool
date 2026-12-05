@@ -2,7 +2,7 @@ const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 
 let songs = [], current = null, tab = "all", selIdx = 0, editingId = null;
-let S = { favorites: [], setlist: [], prefs: {}, chords: {}, settings: { focus_auto: 1, col_sie: "#ff9ec4", col_er: "#8ec5ff", auto_next: 0, metro_auto: 0, video_url: "", instrument: "uke", idle_minutes: 5, night_from: "", night_to: "", pedal: "page", count_in: 0, metro_sound: "click", boomwhackers: 0 } };
+let S = { favorites: [], setlist: [], prefs: {}, chords: {}, settings: { focus_auto: 1, col_sie: "#ff9ec4", col_er: "#8ec5ff", auto_next: 0, metro_auto: 0, video_url: "", instrument: "uke", idle_minutes: 5, night_from: "", night_to: "", pedal: "page", count_in: 0, metro_sound: "click", boomwhackers: 0, bw_note: "all" } };
 let selMode = false, picked = new Set();
 let artistF = "", sortBy = localStorage.sortBy || "title", tagF = "", diffs = null, nextTimer = null, metroByScroll = false, curSpans = [], curIdx = -1;
 let paged = localStorage.paged === "1", page = 0, big = false, bigSeq = [], bigIdx = 0;
@@ -524,13 +524,18 @@ $("viewer").addEventListener("scroll", () => { if (!curRaf) curRaf = requestAnim
 // Boomwhackers: Farbe je Ton (C rot, D orange, E gelb, F grün, G türkis, A blau, H lila; Halbtöne schwarz)
 const BW = { 0: "#e53935", 2: "#fb8c00", 4: "#fdd835", 5: "#43a047", 7: "#00acc1", 9: "#1e88e5", 11: "#8e24aa" };
 const bwColor = (pc) => BW[pc] || "#111";
-const bwDots = (tok) => Chords.tones(tok).map((t) => `<b style="background:${bwColor(t.pc)}" title="${t.name}"></b>`).join("");
+// Welche Töne eines Akkords bekommen einen Punkt: alle, nur der Grundton oder nur "mein" Boomwhacker-Ton
+function bwTones(tok) {
+  const all = Chords.tones(tok), m = S.settings.bw_note || "all";
+  return m === "all" ? all : m === "root" ? all.slice(0, 1) : all.filter((t) => String(t.pc) === m);
+}
+const bwDots = (tok) => bwTones(tok).map((t) => `<b style="background:${bwColor(t.pc)}" title="${t.name}"></b>`).join("");
 function bwDiagram(tok) {
   const svg = Chords.diagram(tok);
   if (!S.settings.boomwhackers) return svg;
   const m = /viewBox="0 0 ([\d.]+) ([\d.]+)" width="([\d.]+)" height="([\d.]+)"/.exec(svg);
-  if (!m) return svg;
-  const [, w, h, pw, ph] = m.map(Number), ts = Chords.tones(tok), x0 = (w - ts.length * 7) / 2 + 3.5, k = ph / h;
+  if (!m || !bwTones(tok).length) return svg;
+  const [, w, h, pw, ph] = m.map(Number), ts = bwTones(tok), x0 = (w - ts.length * 7) / 2 + 3.5, k = ph / h;
   return svg.replace(m[0], `viewBox="0 0 ${w} ${h + 9}" width="${pw}" height="${ph + 9 * k}"`)
     .replace(/<\/svg>$/, ts.map((t, i) => `<circle cx="${x0 + i * 7}" cy="${h + 4}" r="3" fill="${bwColor(t.pc)}" stroke="#888" stroke-width=".5"/>`).join("") + "</svg>");
 }
@@ -718,7 +723,7 @@ $("f-ai").onclick = async () => {
 const fillSettings = () => {
   const c = S.settings;
   $("s-inst").value = c.instrument; $("s-idle").value = c.idle_minutes; $("s-nfrom").value = c.night_from; $("s-nto").value = c.night_to;
-  $("s-theme").value = localStorage.theme || "dark"; $("s-focus").value = c.focus_auto; $("s-csie").value = c.col_sie; $("s-cer").value = c.col_er; $("s-pedal").value = c.pedal; $("s-yt").value = c.video_url; $("s-next").value = c.auto_next; $("s-metroauto").value = c.metro_auto; $("s-count").value = c.count_in; $("s-msound").value = c.metro_sound || "click";
+  $("s-theme").value = localStorage.theme || "dark"; $("s-focus").value = c.focus_auto; $("s-csie").value = c.col_sie; $("s-cer").value = c.col_er; $("s-pedal").value = c.pedal; $("s-yt").value = c.video_url; $("s-next").value = c.auto_next; $("s-metroauto").value = c.metro_auto; $("s-count").value = c.count_in; $("s-msound").value = c.metro_sound || "click"; $("s-bwnote").value = c.bw_note || "all";
 };
 $("btn-settings").onclick = async () => {
   $("s-key").value = ""; fillSettings();
@@ -749,7 +754,7 @@ $("setform").onsubmit = async (e) => {
   c.pedal = $("s-pedal").value; c.auto_next = Number($("s-next").value); c.metro_auto = Number($("s-metroauto").value);
   const yt = $("s-yt").value.trim();
   if (yt && !Fireplace.embedUrl(yt)) { alert("Der YouTube-Link wird nicht erkannt."); e.preventDefault(); return; }
-  c.video_url = yt; c.count_in = Number($("s-count").value) || 0; c.metro_sound = $("s-msound").value; Metronome.setSound(c.metro_sound);
+  c.video_url = yt; c.count_in = Number($("s-count").value) || 0; c.metro_sound = $("s-msound").value; c.bw_note = $("s-bwnote").value; Metronome.setSound(c.metro_sound);
   applyInstrument(c.instrument); saveState(); if (current) renderSong();
   if ($("s-key").value.trim()) await post("/api/config", { anthropic_key: $("s-key").value.trim() });
 };
