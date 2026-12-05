@@ -307,3 +307,10 @@ svg circle.d { fill:currentColor; stroke:none; }
 #tab .c .bw { position:absolute; left:0; top:-.32em; display:flex; gap:2px; pointer-events:none; }
 #tab .c .bw b { width:.42em; height:.42em; border-radius:50%; border:1px solid rgba(128,128,128,.6); }
 body.bw #tab { line-height:1.75; }
+
+/* Boomwhacker "Mein Ton": Akkord in der eigenen Farbe hinterlegt, andere blass */
+#tab .c.mine { background:var(--bwc); color:var(--bwt); border-radius:.3em; box-shadow:0 0 0 .22em var(--bwc); font-weight:800; }
+#tab .c.off { opacity:.3; }
+#big-hit { width:min(80vw,900px); height:20vh; border-radius:2rem; border:.4rem dashed #555; display:grid; place-items:center; font:800 clamp(2rem,6vw,4.5rem) system-ui; }
+#big-hit.on { background:var(--bwc); color:var(--bwt); border:.4rem solid var(--bwt); }
+#big-now svg { height:min(40vh,50vw); }

@@ -298,7 +298,7 @@ function renderSong() {
   const { vname, voice } = computeVoices(lines);
   const secs = sectionsOf(lines); drawSections(secs);
   const ICON = { sie: "👩 Sie", er: "👨 Er", beide: "👫 Beide" };
-  const html = (l) => (!l.chord && l.text.startsWith("~") ? `<span class="hm">↳ ${esc(l.text.replace(/^~\s*/, ""))}</span>` : vname(l) ? ICON[vname(l)] : l.chord ? l.text.split(/(\s+)/).map((t) => (Chords.parse(t) ? `<span class="c">${t}${S.settings.boomwhackers ? `<i class="bw">${bwDots(t)}</i>` : ""}</span>` : esc(t))).join("") : esc(l.text));
+  const html = (l) => (!l.chord && l.text.startsWith("~") ? `<span class="hm">↳ ${esc(l.text.replace(/^~\s*/, ""))}</span>` : vname(l) ? ICON[vname(l)] : l.chord ? l.text.split(/(\s+)/).map((t) => (Chords.parse(t) ? bwSpan(t) : esc(t))).join("") : esc(l.text));
   const cls = (i) => (voice[i].startsWith("m:") ? "vm v-" + voice[i].slice(2) : voice[i] ? "v-" + voice[i] : "");
   $("viewer").classList.toggle("paged", paged);
   if (paged) {
@@ -408,6 +408,10 @@ function drawBig() {
   if (!bigSeq.length) { $("big-now").textContent = "Keine Akkorde in diesem Song."; $("big-next").innerHTML = ""; $("big-lyric").textContent = ""; $("big-info").textContent = ""; return; }
   const c = bigSeq[bigIdx], n = bigSeq[bigIdx + 1];
   $("big-now").innerHTML = bwDiagram(c.chord);
+  const me = bwMine(), hit = S.settings.boomwhackers && me !== null && bwTones(c.chord).length > 0, bh = $("big-hit");
+  bh.hidden = !(S.settings.boomwhackers && me !== null); bh.classList.toggle("on", !!hit);
+  bh.style.setProperty("--bwc", me === null ? "#444" : bwColor(me)); bh.style.setProperty("--bwt", me === null ? "#fff" : bwText(me));
+  bh.textContent = hit ? "🥁 JETZT SPIELEN!" : "";
   $("big-next").innerHTML = n ? "Danach: " + bwDiagram(n.chord) : "— Ende —";
   $("big-lyric").textContent = c.lyric; $("big-lyric").className = c.v ? "v-" + c.v : "";
   $("big-info").textContent = `${bigIdx + 1} / ${bigSeq.length}  ·  Tippen oder Pedal = weiter, Esc = zurück`;
@@ -524,6 +528,15 @@ $("viewer").addEventListener("scroll", () => { if (!curRaf) curRaf = requestAnim
 // Boomwhackers: Farbe je Ton (C rot, D orange, E gelb, F grün, G türkis, A blau, H lila; Halbtöne schwarz)
 const BW = { 0: "#e53935", 2: "#fb8c00", 4: "#fdd835", 5: "#43a047", 7: "#00acc1", 9: "#1e88e5", 11: "#8e24aa" };
 const bwColor = (pc) => BW[pc] || "#111";
+const bwText = (pc) => ([1, 3, 6, 8, 10, 0, 9, 11].includes(pc) ? "#fff" : "#000"); // lesbare Schrift auf der Farbe
+const bwMine = () => { const m = S.settings.bw_note; return m && m !== "all" && m !== "root" ? Number(m) : null; }; // "mein Ton"-Modus
+// Akkord im Text: im "Mein Ton"-Modus groß in der eigenen Farbe hinterlegt (alle anderen blass), sonst mit Punkten
+function bwSpan(t) {
+  if (!S.settings.boomwhackers) return `<span class="c">${t}</span>`;
+  const me = bwMine();
+  if (me === null) return `<span class="c">${t}<i class="bw">${bwDots(t)}</i></span>`;
+  return bwTones(t).length ? `<span class="c mine" style="--bwc:${bwColor(me)};--bwt:${bwText(me)}">${t}</span>` : `<span class="c off">${t}</span>`;
+}
 // Welche Töne eines Akkords bekommen einen Punkt: alle, nur der Grundton oder nur "mein" Boomwhacker-Ton
 function bwTones(tok) {
   const all = Chords.tones(tok), m = S.settings.bw_note || "all";
