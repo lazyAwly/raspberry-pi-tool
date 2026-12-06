@@ -60,7 +60,7 @@ function toggle(list, id) { const i = list.indexOf(id); i < 0 ? list.push(id) : 
 function applyInstrument(k) {
   S.settings.instrument = k;
   Chords.setInstrument(k); Tuner.setInstrument(k);
-  const keys = !!Chords.INSTRUMENTS[k].keys; // Klavier: kein Kapo, keine Griffe, kein Stimmgerät
+  const keys = !!(Chords.INSTRUMENTS[k].keys || Chords.INSTRUMENTS[k].sax); // Klavier: kein Kapo, keine Griffe, kein Stimmgerät
   $("capodn").closest(".mrow2").hidden = keys; $("chfix").hidden = keys; $("btn-tuner").hidden = keys;
   $("instrument").value = k; $("s-inst").value = k; if (diffs) { diffs = null; if (sortBy === "diff") ensureDiffs(); }
 }
@@ -426,6 +426,7 @@ function cost(chords) {
   for (const t of chords) {
     const f = Chords.voicing(t);
     if (!f) { c += 12; continue; }
+    if (Chords.INSTRUMENTS[Chords.instrument].sax) { c += 1 + 0.5 * f.filter((m) => [1, 3, 6, 8, 10].includes(m % 12)).length; continue; }
     if (Chords.instrument === "piano") { c += 1 + 0.8 * f.slice(1).filter((m) => [1, 3, 6, 8, 10].includes(m % 12)).length + (f.length > 4 ? 0.6 : 0); continue; }
     const fr = f.filter((x) => x > 0);
     if (!fr.length) continue;
@@ -614,7 +615,7 @@ const STRUM = { D: ["↓", ""], d: ["↓", "l"], U: ["↑", ""], u: ["↑", "l"]
 function drawStrum() {
   const own = pref(current.id).strum, sug = { 2: "D U", 3: "D d d", 6: "D d d U d u" }[Metronome.beats] || "D DU UDU";
   const pat = own || sug, el = $("strumbar");
-  if (!current || Chords.instrument === "piano" || (!own && !Metronome.open)) { el.hidden = true; return; } // Vorschlag nur bei geöffnetem Metronom
+  if (!current || Chords.instrument === "piano" || Chords.INSTRUMENTS[Chords.instrument].sax || (!own && !Metronome.open)) { el.hidden = true; return; } // Vorschlag nur bei geöffnetem Metronom
   el.classList.toggle("sug", !own);
   el.innerHTML = `<small>${own ? "Schlag:" : "Vorschlag (" + (Metronome.beats === 6 ? "6/8" : Metronome.beats + "/4") + "):"}</small>` +
     [...pat].map((c) => (c === " " ? '<span class="gap"></span>' : STRUM[c] ? `<span class="s ${STRUM[c][1]}">${STRUM[c][0]}</span>` : "")).join("");

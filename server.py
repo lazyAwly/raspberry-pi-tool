@@ -63,7 +63,7 @@ def write_song(title, artist, text, sid=None):
 
 # ---------- Zustand: Favoriten, Setlist, Einstellungen pro Song ----------
 YT_RE = re.compile(r"^https://(www\.|m\.|music\.)?(youtube\.com|youtu\.be|youtube-nocookie\.com)/[\w\-./?=&%]{3,180}$")
-INSTRUMENT_IDS = ("uke", "bari", "guitar", "gdrop", "gdadgad", "geb", "piano")
+INSTRUMENT_IDS = ("uke", "bari", "guitar", "gdrop", "gdadgad", "geb", "piano", "asax", "tsax")
 HEX = re.compile(r"#[0-9a-fA-F]{6}")
 CHORD_NAME = re.compile(r"[A-G][#b]?[A-Za-z0-9+\-/#]{0,10}")
 SETTING_DEFAULTS = {"focus_auto": 1, "col_sie": "#ff9ec4", "col_er": "#8ec5ff", "video_url": "", "instrument": "uke", "idle_minutes": 5, "night_from": "", "night_to": "", "pedal": "page", "count_in": 0, "auto_next": 0, "metro_auto": 0, "metro_sound": "click", "boomwhackers": 0, "bw_note": "all"}
@@ -436,7 +436,7 @@ def _is_chord_line(line):
     return bool(toks) and all(CHORD_TOKEN.match(t) or t in ("|", "/", "-", "x2", "x3", "(", ")") for t in toks)
 
 
-INSTRUMENT_DE = {"uke": "Ukulele (Stimmung G-C-E-A)", "bari": "Bariton-Ukulele (D-G-B-E)", "guitar": "Gitarre", "piano": "Klavier (Akkordsymbole über dem Text)"}
+INSTRUMENT_DE = {"uke": "Ukulele (Stimmung G-C-E-A)", "bari": "Bariton-Ukulele (D-G-B-E)", "guitar": "Gitarre", "piano": "Klavier (Akkordsymbole über dem Text)", "asax": "Altsaxophon (Akkordsymbole über dem Text)", "tsax": "Tenorsaxophon (Akkordsymbole über dem Text)"}
 
 
 # Preise in US-Dollar pro 1 Mio. Token (claude-sonnet-5-5: 2 / 10); bei anderem Modell per Umgebungsvariable anpassbar

@@ -8,6 +8,8 @@ const Chords = (() => {
     gdrop: { name: "Gitarre (Drop D)", open: [2, 9, 2, 7, 11, 4], midi: [38, 45, 50, 55, 59, 64], maxFret: 7 },
     gdadgad: { name: "Gitarre (DADGAD)", open: [2, 9, 2, 7, 9, 2], midi: [38, 45, 50, 55, 57, 62], maxFret: 7 },
     geb: { name: "Gitarre (Halbton tiefer)", open: [3, 8, 1, 6, 10, 3], midi: [39, 44, 49, 54, 58, 63], maxFret: 7 },
+    asax: { name: "Altsaxophon (Es)", sax: true, shift: 9, open: [], midi: [], maxFret: 0 }, // "Griff" = geschriebene Töne (Noten) des Akkords, aufsteigend
+    tsax: { name: "Tenorsaxophon (B)", sax: true, shift: 14, open: [], midi: [], maxFret: 0 },
     piano: { name: "Klavier", keys: true, open: [], midi: [], maxFret: 0 }, // "Griff" = MIDI-Noten: Bass links, Akkord rechts
   };
   let inst = "uke";
@@ -59,6 +61,42 @@ const Chords = (() => {
     if (base + Math.max(...iv) > 79) base -= 12;
     return [36 + (c.bass != null ? c.bass : c.root), ...iv.map((i) => base + i)];
   }
+  // Saxophon: Akkordtöne aufsteigend als geschriebene Noten (Altsax klingt 9 Halbtöne, Tenorsax 14 tiefer als geschrieben)
+  function saxVoicing(c) {
+    const sh = INSTRUMENTS[inst].shift;
+    let prev = -1;
+    const iv = intervals(c.q).map((i) => { while (i < prev) i += 12; prev = i; return i; });
+    let base = 60 + (((c.root + sh) % 12) + 12) % 12;
+    if (base + Math.max(...iv) > 84) base -= 12;
+    return iv.map((i) => base + i);
+  }
+  const LET = ["C", "C", "D", "D", "E", "F", "F", "G", "G", "A", "A", "B"], SHARPY = [0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0];
+  function spell(m, flat) {
+    let pc = m % 12, acc = "";
+    let li = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6][pc];
+    if (SHARPY[pc]) { if (flat) { li = (li + 1) % 7; acc = "♭"; } else acc = "♯"; }
+    return { li, acc, oct: Math.floor(m / 12) - 1 - (flat && SHARPY[pc] && li === 0 ? -1 : 0) };
+  }
+  const GER = ["C", "D", "E", "F", "G", "A", "H"];
+  const noteName = (s) => (s.acc === "♭" && s.li === 6 ? "B" : GER[s.li] + s.acc);
+  function staff(tok, f) {
+    const n = f ? f.length : 0, sp = 6, W = 40 + Math.max(n, 3) * 24, H = 96, yb = 62;
+    let svg = `<svg viewBox="0 0 ${W} ${H}" width="${W * 1.3}" height="${H * 1.3}" class="staff" role="img" aria-label="${tok}">`;
+    svg += `<text x="${W / 2}" y="11" text-anchor="middle" class="cn">${tok}</text>`;
+    for (let i = 0; i < 5; i++) svg += `<line x1="4" x2="${W - 4}" y1="${yb - i * sp}" y2="${yb - i * sp}" class="sl"/>`;
+    svg += `<text x="6" y="${yb + 3}" class="clef" font-size="${sp * 5.2}">𝄞</text>`;
+    if (!f) return svg + `<text x="${W / 2}" y="${yb - 8}" text-anchor="middle" class="cm">?</text></svg>`;
+    const flat = /^[A-G]b/.test(tok);
+    f.forEach((m, i) => {
+      const s = spell(m, flat), step = s.oct * 7 + s.li, y = yb - (step - 30) * sp / 2, x = 38 + i * 24;
+      for (let st = 28; st >= step; st -= 2) { const ly = yb - (st - 30) * sp / 2; if (st <= 28) svg += `<line x1="${x - 8}" x2="${x + 8}" y1="${ly}" y2="${ly}" class="sl"/>`; }
+      for (let st = 40; st <= step; st += 2) { const ly = yb - (st - 30) * sp / 2; svg += `<line x1="${x - 8}" x2="${x + 8}" y1="${ly}" y2="${ly}" class="sl"/>`; }
+      if (s.acc) svg += `<text x="${x - 14}" y="${y + 4}" class="acc">${s.acc}</text>`;
+      svg += `<ellipse cx="${x}" cy="${y}" rx="4.6" ry="3.4" class="nh"/>`;
+      svg += `<text x="${x}" y="${H - 6}" text-anchor="middle" class="nn">${noteName(s)}</text>`;
+    });
+    return svg + "</svg>";
+  }
   let cache = {}, custom = {};
   function setCustom(m) { custom = m || {}; cache = {}; }
   function voicing(tok) {
@@ -68,6 +106,7 @@ const Chords = (() => {
     const c = parse(tok);
     if (!c) return (cache[key] = null);
     if (inst === "piano") return (cache[key] = pianoVoicing(c));
+    if (INSTRUMENTS[inst].sax) return (cache[key] = saxVoicing(c));
     const k = c.root + ":" + c.q;
     if (inst === "uke" && k in STANDARD) return (cache[key] = STANDARD[k]);
     if (inst === "guitar" && k in GUITAR_STANDARD) return (cache[key] = GUITAR_STANDARD[k]);
@@ -130,6 +169,7 @@ const Chords = (() => {
   function diagram(tok) {
     const f = voicing(tok);
     if (inst === "piano") return keyboard(tok, f);
+    if (INSTRUMENTS[inst].sax) return staff(tok, f);
     const n = OPEN().length;
     const W = 64, H = 84, x0 = 12, x1 = 52, y0 = 24, fh = 11, dx = (x1 - x0) / (n - 1);
     let svg = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${tok}">`;
@@ -217,11 +257,11 @@ const Chords = (() => {
     if (!f) return;
     actx = actx || new (window.AudioContext || window.webkitAudioContext)();
     actx.resume();
-    const piano = inst === "piano", base = INSTRUMENTS[inst].midi, t0 = actx.currentTime + 0.02;
+    const sx = INSTRUMENTS[inst].sax, piano = inst === "piano" || sx, base = INSTRUMENTS[inst].midi, t0 = actx.currentTime + 0.02;
     let i = 0;
     f.forEach((fr, s) => {
       if (fr < 0) return;
-      const hz = 440 * Math.pow(2, ((piano ? fr : base[s] + fr) - 69) / 12), t = t0 + i++ * (piano ? 0.012 : 0.045);
+      const hz = 440 * Math.pow(2, ((sx ? fr - INSTRUMENTS[inst].shift : piano ? fr : base[s] + fr) - 69) / 12), t = t0 + i++ * (sx ? 0.28 : piano ? 0.012 : 0.045);
       const o = actx.createOscillator(), o2 = actx.createOscillator(), g = actx.createGain(), lp = actx.createBiquadFilter();
       o.type = "triangle"; o2.type = "sine"; o.frequency.value = hz; o2.frequency.value = hz * 2;
       lp.type = "lowpass"; lp.frequency.setValueAtTime(hz * 6, t); lp.frequency.exponentialRampToValueAtTime(hz * 1.5, t + 1.2);

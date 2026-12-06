@@ -143,3 +143,7 @@ Bibliothek: ↑/↓ wählen, Enter öffnen. Song: Leertaste Auto-Scroll, B groß
 - **🧩 Akkord-Finder** (✨ Entdecken): Akkorde antippen, die du kannst – die App zeigt alle Songs der Bibliothek, die du damit komplett spielen kannst, plus Songs, bei denen nur ein Akkord fehlt.
 - **🎓 Akkord-Quiz** (✨ Entdecken): Griffbild erkennen, aus 4 Namen wählen, mit Punktestand – gut für Kinder.
 - **🔥 Übungsserie**: Neben dem Songzähler steht „N Tage in Folge“, sobald an mehreren Tagen hintereinander ein Song geöffnet wurde (pro Browser gespeichert).
+
+## Neu: Saxophon mit Noten
+
+Instrument **Altsaxophon (Es)** oder **Tenorsaxophon (B)** (Auswahl oben rechts oder in ⚙). Statt Griffbildern zeigt die Akkordleiste kleine **Notensysteme**: die Töne des Akkords aufsteigend, mit Notennamen (deutsch: H, B, ♯/♭). Die Noten sind für das Saxophon transponiert (geschriebene Töne); die Akkordnamen im Text bleiben klingend. Antippen spielt die Töne nacheinander ab (in klingender Tonhöhe). Kapo und Stimmgerät sind dabei ausgeblendet. Die Melodie eines Songs gibt es nicht als Noten, da die Bibliothek nur Akkorde und Text enthält.

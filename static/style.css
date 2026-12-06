@@ -352,3 +352,7 @@ body.focus #bwbar { display:none; }
 #fd-list li{padding:10px;border-bottom:1px solid #333;cursor:pointer}
 #qz-dia{display:flex;justify-content:center}#qz-dia svg{width:180px;height:auto}
 #qz-opts{justify-content:center}#qz-opts button{font-size:28px;padding:14px 24px;min-width:90px}
+
+.staff .sl{stroke:currentColor;stroke-width:.6;opacity:.8}
+.staff .nh{fill:#ff9a3c}.staff .clef,.staff .acc{fill:currentColor;font-family:"Noto Music","Apple Symbols","Segoe UI Symbol",serif}
+.staff .acc{font-size:9px}.staff .nn{fill:currentColor;font-size:8px;font-weight:600}.staff .cn{fill:currentColor;font-size:10px;font-weight:700}
