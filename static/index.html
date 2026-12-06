@@ -12,6 +12,7 @@
   <button id="back" class="back" hidden>Bibliothek</button>
   <h1 id="title">Ukulele</h1>
   <div id="tools">
+    <select id="person" title="Wer spielt gerade? Jede Person hat ihr eigenes Instrument, ihre Boomwhacker-Töne und ihren Lernstand"></select>
     <select id="instrument" title="Instrument">
       <optgroup label="Ukulele"><option value="uke">Ukulele</option><option value="bari">Bariton-Ukulele</option></optgroup>
       <optgroup label="Gitarre"><option value="guitar">Gitarre</option><option value="gdrop">Gitarre (Drop D)</option><option value="gdadgad">Gitarre (DADGAD)</option><option value="geb">Gitarre (Halbton tiefer)</option></optgroup>
@@ -42,6 +43,7 @@
   <span class="sp"></span>
   <span id="bwbar" hidden></span>
   <button id="bwquick" class="ic" title="Boomwhacker-Farben anzeigen">🎨</button>
+  <button id="can" class="ic" title="Lernstand für diesen Song">📚</button>
   <button id="fav" class="ic" title="Favorit">☆</button>
   <button id="morebtn" title="Weitere Funktionen">Mehr</button>
 </nav>
@@ -73,6 +75,7 @@
     <span class="sp"></span>
     <select id="sortsel" title="Sortierung"><option value="title">A–Z Titel</option><option value="artist">A–Z Interpret</option><option value="diff">Leicht → schwer</option></select>
     <select id="artistsel" title="Nach Interpret filtern"></select>
+    <select id="cansel" title="Nach Lernstand filtern" hidden><option value="">Alle Songs</option><option value="todo">Noch nicht gekonnt</option><option value="learn">Lerne ich</option><option value="done">Kann ich</option></select>
     <select id="tagsel" title="Nach Stichwort filtern"></select>
     <button id="clearf" hidden title="Interpret- und Stichwort-Filter aufheben">✕ Filter aufheben</button>
     <button id="discover">✨ Entdecken</button>
@@ -249,6 +252,7 @@
   <p class="msg">Die Melodie kennt das Tool nicht, aber so kommt ihr trotzdem zu einer Harmonie: Die zweite Stimme singt meist eine <b>Terz</b> (zwei Töne der Tonleiter) über oder unter der Melodie und landet am Zeilenende auf einem Akkordton. Tippe auf die Töne, um sie anzuhören.</p>
   <div id="h-chords"></div>
   <div class="grid2" style="grid-template-columns:1fr">
+    <button id="m-ai">🎼 Melodie als Noten per KI einfügen (Saxophon, Gesang)</button>
     <button id="h-ai">🤖 Hinweise je Zeile per KI einfügen (Terz darüber, Sext drunter …)</button>
     <button id="h-clear">Hinweise wieder entfernen</button>
     <button id="h-split">↔ Wechselgesang verteilen (Strophen abwechselnd Sie/Er, Refrain beide)</button>

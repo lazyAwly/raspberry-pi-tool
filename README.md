@@ -147,3 +147,16 @@ Bibliothek: ↑/↓ wählen, Enter öffnen. Song: Leertaste Auto-Scroll, B groß
 ## Neu: Saxophon mit Noten
 
 Instrument **Altsaxophon (Es)** oder **Tenorsaxophon (B)** (Auswahl oben rechts oder in ⚙). Statt Griffbildern zeigt die Akkordleiste kleine **Notensysteme**: die Töne des Akkords aufsteigend, mit Notennamen (deutsch: H, B, ♯/♭). Die Noten sind für das Saxophon transponiert (geschriebene Töne); die Akkordnamen im Text bleiben klingend. Antippen spielt die Töne nacheinander ab (in klingender Tonhöhe). Kapo und Stimmgerät sind dabei ausgeblendet. Die Melodie eines Songs gibt es nicht als Noten, da die Bibliothek nur Akkorde und Text enthält.
+
+## Neu: Personen, Lernstand, Melodie-Noten, Zugriff von außen
+
+- **👤 Personen** (Auswahl oben neben dem Instrument): Jede Person (bis zu 8, z. B. die Kinder) hat ihr eigenes Instrument, ihre Boomwhacker-Töne und ihren eigenen Lernstand. Ein Tipp auf den Namen wechselt alles. „Alle“ ist das gemeinsame Profil.
+- **📚 Lernstand pro Song** (Knopf im Song): 📚 = lerne ich, ✅ = kann ich. In der Liste erscheint ein Symbol; der Filter „Noch nicht gekonnt / Lerne ich / Kann ich“ erscheint, sobald es etwas gibt.
+- **🎼 Melodie als Noten per KI** (⋯ Mehr → Zweite Stimme): Die KI schreibt unter jede Textzeile die Melodietöne als Notensystem. Beim Saxophon sind sie transponiert. Nur Tonhöhen ohne Rhythmus, bitte mit dem Gehör prüfen.
+- **Zugriff von außen:** siehe unten. Setze in `data/config.json` den Eintrag `"remote_password": "…"` (oder die Umgebungsvariable `REMOTE_PASSWORD`). Dann bleibt das Heimnetz (und Tailscale) offen wie bisher, jeder andere Zugriff braucht das Passwort (Benutzername beliebig). Ohne Passwort ist der Server wie bisher komplett offen: nie ohne Passwort ins Internet stellen.
+
+### Von außen erreichen (empfohlen: Tailscale)
+1. Auf dem Pi: `curl -fsSL https://tailscale.com/install.sh | sh`, dann `sudo tailscale up` und mit dem Konto anmelden.
+2. Tailscale auf Handy/Mac installieren, mit demselben Konto anmelden.
+3. Erreichbar unter `http://<pi-name>:8080` (Name steht in der Tailscale-App). Keine Portfreigabe im Router nötig.
+Alternative: Cloudflare Tunnel (öffentliche Adresse; dann unbedingt `remote_password` setzen). Portfreigabe im Router wird nicht empfohlen.

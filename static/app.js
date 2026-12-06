@@ -49,7 +49,49 @@ const post = (path, body) => api(path, { method: "POST", headers: { "Content-Typ
 
 // ---------- Zustand (Favoriten, Setlist, Transponierung/Tempo je Song) ----------
 let saveT = null;
+function me() { return S.settings.person || ""; }
+function syncPerson() { // aktive Person übernimmt Instrument und Boomwhacker-Töne
+  const p = (S.people || []).find((x) => x.n === me());
+  if (p) { p.i = S.settings.instrument; p.bw = S.settings.bw_note || "all"; }
+}
+function drawPeople() {
+  const sel = $("person"), cur = me();
+  sel.hidden = false;
+  sel.innerHTML = '<option value="">👤 Alle</option>' + (S.people || []).map((p) => `<option value="${esc(p.n)}">👤 ${esc(p.n)}</option>`).join("") + '<option value="+">＋ Person hinzufügen …</option>' + (cur ? '<option value="-">✕ Person entfernen</option>' : "");
+  sel.value = cur;
+}
+$("person").onchange = (e) => {
+  const v = e.target.value; S.people = S.people || [];
+  if (v === "+") {
+    const n = (prompt("Name der Person (z. B. Mia):") || "").trim().slice(0, 16);
+    if (n && n !== "_" && !S.people.some((p) => p.n === n) && S.people.length < 8) { S.people.push({ n, i: S.settings.instrument, bw: S.settings.bw_note || "all" }); S.settings.person = n; }
+  } else if (v === "-") {
+    if (confirm("Person „" + me() + "“ entfernen? Der Lernstand bleibt gespeichert.")) { S.people = S.people.filter((p) => p.n !== me()); S.settings.person = ""; }
+  } else {
+    S.settings.person = v;
+    const p = S.people.find((x) => x.n === v);
+    if (p) { S.settings.bw_note = p.bw; applyInstrument(p.i); applyBw(); if (big) openBig(); }
+  }
+  drawPeople(); saveState(); renderList(); if (current) renderSong();
+};
+const canOf = (id) => (((S.prefs[id] || {}).can) || {})[me() || "_"] || 0;
+function canUpdate() {
+  if (!current) return;
+  const c = canOf(current.id);
+  $("can").textContent = c === 2 ? "✅" : "📚"; $("can").style.opacity = c ? 1 : 0.45; $("can").classList.toggle("on", c > 0);
+  $("can").title = c === 2 ? "Kann ich – tippen zum Zurücksetzen" : c === 1 ? "Lerne ich – tippen für „Kann ich“" : "Noch nicht gelernt – tippen für „Lerne ich“";
+}
+$("can").onclick = () => {
+  if (!current) return;
+  const p = pref(current.id); p.can = p.can || {};
+  const k = me() || "_", c = ((p.can[k] || 0) + 1) % 3;
+  c ? (p.can[k] = c) : delete p.can[k];
+  if (!Object.keys(p.can).length) delete p.can;
+  saveState(); canUpdate();
+  notify(c === 2 ? "✅ Kann ich: " + current.title : c === 1 ? "📚 Lerne ich: " + current.title : "Lernstand zurückgesetzt");
+};
 function saveState() {
+  syncPerson();
   clearTimeout(saveT);
   saveT = setTimeout(() => api("/api/state", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(S) }).catch(() => {}), 300);
 }
@@ -70,7 +112,8 @@ $("instrument").onchange = (e) => { applyInstrument(e.target.value); saveState()
 async function loadAll() {
   [songs, S] = await Promise.all([api("/api/songs"), api("/api/state")]); texts = null;
   S.chords = S.chords || {}; Chords.setCustom(S.chords); applyColors();
-  applyInstrument(S.settings.instrument); Metronome.setSound(S.settings.metro_sound); applyBw();
+  S.people = S.people || []; if (me() && !S.people.some((p) => p.n === me())) S.settings.person = "";
+  applyInstrument(S.settings.instrument); Metronome.setSound(S.settings.metro_sound); applyBw(); drawPeople();
   const ids = new Set(songs.map((s) => s.id));
   S.favorites = S.favorites.filter((i) => ids.has(i));
   S.setlist = S.setlist.filter((i) => ids.has(i));
@@ -96,6 +139,8 @@ function visibleSongs() {
   }
   let base = tab === "set" ? S.setlist.map((i) => byId[i]).filter(Boolean) : tab === "fav" ? songs.filter((s) => isFav(s.id)) : songs;
   let r = base.filter(hit);
+  const cf = $("cansel").value;
+  if (cf) r = r.filter((s) => (cf === "todo" ? canOf(s.id) < 2 : cf === "learn" ? canOf(s.id) === 1 : canOf(s.id) === 2));
   if (artistF) r = r.filter((s) => artistsOf(s).includes(artistF));
   if (tagF) r = r.filter((s) => ((S.prefs[s.id] || {}).tags || []).includes(tagF));
   if (tab !== "set") {
@@ -138,7 +183,8 @@ function renderList() {
   refreshTags(); refreshArtists(); $("sortsel").value = sortBy;
   const hits = visibleSongs();
   $("setprint").hidden = tab !== "set" || !hits.length;
-  $("clearf").hidden = !artistF && !tagF;
+  $("cansel").hidden = !songs.some((s) => (S.prefs[s.id] || {}).can);
+  $("clearf").hidden = !artistF && !tagF && !$("cansel").value;
   $("selbar").hidden = !selMode; $("sel-n").textContent = `${picked.size} ausgewählt`;
   selIdx = Math.min(selIdx, Math.max(0, hits.length - 1));
   const ul = $("list");
@@ -190,6 +236,7 @@ function renderList() {
     li.onclick = () => (selMode ? pickSong(s.id) : openSong(s.id));
     if (selMode) { li.insertAdjacentHTML("afterbegin", `<span class="chk">${picked.has(s.id) ? "✓" : ""}</span>`); li.classList.toggle("picked", picked.has(s.id)); }
     if (isFav(s.id)) li.insertAdjacentHTML("beforeend", '<span class="star">★</span>');
+    if (canOf(s.id)) li.insertAdjacentHTML("beforeend", `<span class="canb">${canOf(s.id) === 2 ? "✅" : "📚"}</span>`);
     if (!selMode && tab !== "set") {
       const d = Object.assign(document.createElement("button"), { textContent: "🗑", className: "mini", title: "Aus der Bibliothek löschen" });
       d.onclick = (e) => { e.stopPropagation(); deleteSong(s.id, s.title); };
@@ -298,7 +345,7 @@ function renderSong() {
   const { vname, voice } = computeVoices(lines);
   const secs = sectionsOf(lines); drawSections(secs);
   const ICON = { sie: "👩 Sie", er: "👨 Er", beide: "👫 Beide" };
-  const html = (l) => (!l.chord && l.text.startsWith("~") ? `<span class="hm">↳ ${esc(l.text.replace(/^~\s*/, ""))}</span>` : vname(l) ? ICON[vname(l)] : l.chord ? bwLine(l.text) : esc(l.text));
+  const html = (l) => (!l.chord && l.text.startsWith("~♪") ? `<span class="melr">${Chords.melodySvg(l.text.slice(2).trim().split(/\s+/))}</span>` : !l.chord && l.text.startsWith("~") ? `<span class="hm">↳ ${esc(l.text.replace(/^~\s*/, ""))}</span>` : vname(l) ? ICON[vname(l)] : l.chord ? bwLine(l.text) : esc(l.text));
   const cls = (i) => (voice[i].startsWith("m:") ? "vm v-" + voice[i].slice(2) : voice[i] ? "v-" + voice[i] : "");
   $("viewer").classList.toggle("paged", paged);
   if (paged) {
@@ -332,7 +379,7 @@ function renderSong() {
   $("keyname").textContent = keyName(current.text, current.transpose);
   $("printtitle").textContent = current.title + (current.artist ? " – " + current.artist : "");
   updateProg();
-  $("fav").classList.toggle("on", isFav(current.id));
+  $("fav").classList.toggle("on", isFav(current.id)); canUpdate();
   const inSet = S.setlist.includes(current.id);
   $("setl").textContent = inSet ? "✓ In Setlist" : "＋ Setlist";
   $("setl").classList.toggle("on", inSet);
@@ -888,13 +935,15 @@ $("notedlg").querySelector("form").onsubmit = (e) => {
 };
 $("sortsel").onchange = (e) => { sortBy = e.target.value; localStorage.sortBy = sortBy; renderList(); };
 $("artistsel").onchange = (e) => { artistF = e.target.value; renderList(); };
+$("cansel").onchange = () => renderList();
 $("tagsel").onchange = (e) => { tagF = e.target.value; renderList(); };
 document.querySelectorAll(".voice").forEach((b) => (b.onclick = () => {
   const t = $("f-text"), at = t.selectionStart;
   t.setRangeText(`${at && t.value[at - 1] !== "\n" ? "\n" : ""}@${b.dataset.v}\n`, at, t.selectionEnd, "end"); t.focus();
 }));
 Metronome.onChange = (v) => { if (current) { pref(current.id).bpm = v; saveState(); } };
-$("clearf").onclick = () => { artistF = ""; tagF = ""; selIdx = 0; renderList(); };
+$("clearf").onclick = () => {
+  $("cansel").value = ""; artistF = ""; tagF = ""; selIdx = 0; renderList(); };
 $("random").onclick = () => { const v = visibleSongs(); const pool = v.length ? v : songs; if (pool.length) openSong(pool[Math.floor(Math.random() * pool.length)].id); };
 let listCancel = false;
 $("listimp").onclick = () => { $("l-res").innerHTML = ""; $("l-msg").textContent = ""; $("l-go").disabled = false; listCancel = false; $("listdlg").showModal(); };
@@ -1119,6 +1168,16 @@ $("h-ai").onclick = async () => {
     notify(costText(r.usage), "", null, 12000);
   } catch (e) { $("h-msg").textContent = "Fehler: " + e.message; }
   $("h-ai").disabled = false;
+};
+$("m-ai").onclick = async () => {
+  $("m-ai").disabled = true; $("h-msg").textContent = "KI schreibt die Melodie … (bis zu einer Minute)";
+  try {
+    const r = await post("/api/ai-melody", { title: current.title, artist: current.artist, text: current.text });
+    await saveCurrentText(r.text);
+    $("h-msg").textContent = "✓ Noten stehen unter den Textzeilen (nur Tonhöhen, ohne Rhythmus). Die KI kennt Melodien nur ungefähr – bitte mit dem Gehör prüfen.\n" + costText(r.usage);
+    notify(costText(r.usage), "", null, 12000);
+  } catch (e) { $("h-msg").textContent = "Fehler: " + e.message; }
+  $("m-ai").disabled = false;
 };
 $("h-split").onclick = async () => {
   const lines = current.text.split("\n").filter((l) => !/^\s*@(Ich|Er|Sie|Beide|Alle)\s*$/i.test(l));

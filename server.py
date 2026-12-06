@@ -90,6 +90,8 @@ def _settings(raw):
     v = raw.get("bw_note")  # "all", "root" oder die vorhandenen Töne (Halbtonzahlen 0-11, durch Komma)
     if isinstance(v, str) and (v in ("all", "root") or (re.fullmatch(r"\d{1,2}(,\d{1,2}){0,11}", v) and all(int(x) < 12 for x in v.split(",")))):
         out["bw_note"] = v
+    if isinstance(raw.get("person"), str) and len(raw["person"].strip()) <= 16:
+        out["person"] = raw["person"].strip()
     if raw.get("metro_sound") in ("click", "bass", "shaker"):
         out["metro_sound"] = raw["metro_sound"]
     if raw.get("pedal") in ("page", "chord", "off"):
@@ -130,6 +132,10 @@ def clean_state(d):
                 p["simple"] = max(0, min(2, v["simple"]))
             if isint(v.get("capo")):
                 p["capo"] = max(0, min(9, v["capo"]))
+            if isinstance(v.get("can"), dict):
+                cn = {str(n).strip()[:16] or "_": c for n, c in v["can"].items() if c in (1, 2) and not isinstance(c, bool)}
+                if cn:
+                    p["can"] = dict(list(cn.items())[:12])
             if isint(v.get("last")):
                 p["last"] = max(0, v["last"])
             if isinstance(v.get("notes"), str) and v["notes"].strip():
@@ -143,7 +149,13 @@ def clean_state(d):
                         and all(isint(x) and -1 <= x <= 15 for x in fr):
                     chords.setdefault(inst, {})[name] = fr
                     n += 1
-    return {"favorites": ids(d.get("favorites")), "setlist": ids(d.get("setlist")), "prefs": prefs, "chords": chords,
+    people = []
+    for x in (d.get("people") or [])[:8] if isinstance(d.get("people"), list) else []:
+        if isinstance(x, dict) and isinstance(x.get("n"), str) and x["n"].strip() and x["n"].strip() != "_":
+            bw = x.get("bw")
+            ok_bw = isinstance(bw, str) and (bw in ("all", "root") or re.fullmatch(r"\d{1,2}(,\d{1,2}){0,11}", bw))
+            people.append({"n": x["n"].strip()[:16], "i": x["i"] if x.get("i") in INSTRUMENT_IDS else "uke", "bw": bw if ok_bw else "all"})
+    return {"favorites": ids(d.get("favorites")), "setlist": ids(d.get("setlist")), "prefs": prefs, "chords": chords, "people": people,
             "settings": _settings(d.get("settings"))}
 
 
@@ -428,6 +440,18 @@ def ai_key():
     return os.environ.get("ANTHROPIC_API_KEY") or load_config().get("anthropic_key", "")
 
 
+def _is_local(ip):
+    try:
+        a = ipaddress.ip_address(ip.split("%")[0])
+    except ValueError:
+        return False
+    return a.is_loopback or a.is_private or a.is_link_local or a in ipaddress.ip_network("100.64.0.0/10")  # 100.64/10 = Tailscale
+
+
+def remote_password():
+    return os.environ.get("REMOTE_PASSWORD") or load_config().get("remote_password", "")
+
+
 CHORD_TOKEN = re.compile(r"^[A-G][#b]?(maj|min|m|M|dim|aug|sus[24]?|add)?\d{0,2}(sus[24]?|add\d+)?(/[A-G][#b]?)?$")
 
 
@@ -545,6 +569,36 @@ def ai_harmony(title, artist, text):
         res.append(l)
         if i in pos and pos[i] in hints:
             res.append("~ " + hints[pos[i]])
+    return "\n".join(res), usage
+
+
+NOTE_RE = re.compile(r"[A-G][#b]?[3-6]")
+
+
+def ai_melody(title, artist, text):
+    """Fügt unter jede Textzeile eine Zeile '~♪ C4 D4 …' mit den Melodietönen (klingend) ein."""
+    lines = [l for l in text.splitlines() if not l.startswith("~")]
+    idx = [i for i, l in enumerate(lines) if l.strip() and not _is_chord_line(l) and not re.match(r"^\s*[@\[]?\s*\w+[:\]]?\s*$", l) and len(l) < 300][:80]
+    if not idx:
+        raise ValueError("Kein Liedtext gefunden")
+    system = ("Du bist Musiklehrer und schreibst die Melodie eines Liedes als einfache Tonfolge auf. Für JEDE nummerierte Textzeile gibst du die Töne der Gesangsmelodie "
+              "in der Reihenfolge, höchstens 14 Töne, ein Ton pro Silbe oder Haltepunkt, in der Originaltonart passend zu den Akkorden. Schreibweise: Notenname mit Oktave, "
+              "Kreuz als #, b für Erniedrigung, z. B. C4 E4 G4 A#4. Bereich C4 bis C6. Du kennst die Melodie nur ungefähr: bleibe bei bekannten Liedern nah am Original, "
+              "sonst wähle singbare Schritte in der Tonleiter und ende Phrasen auf Akkordtönen. Ausgabe: genau eine Zeile pro Textzeile im Format 'n: C4 D4 E4', nichts sonst.")
+    user = f"Titel: {title}\nInterpret: {artist}\n\n" + "\n".join(f"{n}| {lines[i]}" for n, i in enumerate(idx, 1))
+    out, usage = _claude(system, user, 3500)
+    mel = {}
+    for m in re.finditer(r"^\s*(\d+)\s*[:.)]\s*(.+)$", out, re.M):
+        toks = NOTE_RE.findall(m.group(2))[:14]
+        if toks:
+            mel[int(m.group(1))] = toks
+    if len(mel) < max(1, len(idx) // 2):
+        raise ValueError("Die KI-Antwort war unbrauchbar – bitte nochmal versuchen.")
+    res, pos = [], {i: n for n, i in enumerate(idx, 1)}
+    for i, l in enumerate(lines):
+        res.append(l)
+        if i in pos and pos[i] in mel:
+            res.append("~♪ " + " ".join(mel[pos[i]]))
     return "\n".join(res), usage
 
 
@@ -838,7 +892,34 @@ class Handler(SimpleHTTPRequestHandler):
     def _song_path(self, sid):
         return SONGS / f"{sid}.txt" if SLUG.fullmatch(sid) else None
 
+    def _auth_ok(self):
+        """Ohne gesetztes Passwort offen wie bisher. Mit Passwort: Heimnetz/Tailscale frei, alles andere nur mit Passwort."""
+        pw = remote_password()
+        if not pw:
+            return True
+        peer = self.client_address[0]
+        ip = peer
+        if ipaddress.ip_address(peer.split("%")[0]).is_loopback:  # Tunnel (cloudflared, Reverse-Proxy) läuft lokal: echte Adresse aus dem Header
+            ip = self.headers.get("CF-Connecting-IP") or (self.headers.get("X-Forwarded-For") or "").split(",")[-1].strip() or peer
+        if _is_local(ip):
+            return True
+        import base64, hmac
+        try:
+            given = base64.b64decode((self.headers.get("Authorization") or "")[6:]).decode("utf-8", "replace").split(":", 1)[1]
+        except Exception:
+            given = ""
+        if hmac.compare_digest(given.encode(), pw.encode()):
+            return True
+        time.sleep(1)  # bremst Raten
+        self.send_response(401)
+        self.send_header("WWW-Authenticate", 'Basic realm="Ukulele"')
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+        return False
+
     def do_GET(self):
+        if not self._auth_ok():
+            return
         path = unquote(self.path.split("?")[0])
         if path in ("/", "/index.html"):
             # Dateinamen mit Versionsnummer versehen: nach einem Update lädt der Browser garantiert die neuen Skripte
@@ -943,6 +1024,8 @@ class Handler(SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def do_POST(self):
+        if not self._auth_ok():
+            return
         try:
             if self.path == "/api/restore":
                 n = int(self.headers.get("Content-Length", 0))
@@ -1000,6 +1083,9 @@ class Handler(SimpleHTTPRequestHandler):
             if self.path == "/api/ai-harmony":
                 text, usage = ai_harmony(str(d.get("title", ""))[:200], str(d.get("artist", ""))[:200], str(d.get("text", ""))[:20000])
                 return self._json({"text": text, "usage": usage})
+            if self.path == "/api/ai-melody":
+                text, usage = ai_melody(str(d.get("title", ""))[:200], str(d.get("artist", ""))[:200], str(d.get("text", ""))[:20000])
+                return self._json({"text": text, "usage": usage})
             if self.path == "/api/ai-chords":
                 text, usage = ai_chords(str(d.get("title", ""))[:200], str(d.get("artist", ""))[:200], str(d.get("text", ""))[:20000],
                                         str(d.get("instrument", "uke")), str(d.get("key", ""))[:10])
@@ -1014,6 +1100,8 @@ class Handler(SimpleHTTPRequestHandler):
         return self._json({"error": "nicht gefunden"}, 404)
 
     def do_PUT(self):
+        if not self._auth_ok():
+            return
         if self.path != "/api/state":
             return self._json({"error": "nicht gefunden"}, 404)
         try:
@@ -1023,6 +1111,8 @@ class Handler(SimpleHTTPRequestHandler):
         return self._json({"ok": True})
 
     def do_DELETE(self):
+        if not self._auth_ok():
+            return
         if not self.path.startswith("/api/songs/"):
             return self._json({"error": "nicht gefunden"}, 404)
         p = self._song_path(self.path[len("/api/songs/"):])

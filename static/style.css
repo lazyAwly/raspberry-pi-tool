@@ -356,3 +356,7 @@ body.focus #bwbar { display:none; }
 .staff .sl{stroke:currentColor;stroke-width:.6;opacity:.8}
 .staff .nh{fill:#ff9a3c}.staff .clef,.staff .acc{fill:currentColor;font-family:"Noto Music","Apple Symbols","Segoe UI Symbol",serif}
 .staff .acc{font-size:9px}.staff .nn{fill:currentColor;font-size:8px;font-weight:600}.staff .cn{fill:currentColor;font-size:10px;font-weight:700}
+
+#person{max-width:150px}.canb{margin-left:8px;font-size:16px}
+#can.on{background:#2e7d32}
+.melr{display:block;margin:2px 0 6px}.melr svg{max-width:100%;height:auto;color:var(--muted)}

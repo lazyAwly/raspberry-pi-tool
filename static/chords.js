@@ -97,6 +97,24 @@ const Chords = (() => {
     });
     return svg + "</svg>";
   }
+  // Melodiezeile (Töne mit Oktave, klingend) als Notensystem; beim Saxophon in geschriebene Töne umgerechnet
+  function melodySvg(toks) {
+    const PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11, H: 11 }, sh = INSTRUMENTS[inst].sax ? INSTRUMENTS[inst].shift : 0;
+    const ms = toks.map((t) => { const m = /^([A-GH])([#b]?)(\d)$/.exec(t); return m ? 12 * (Number(m[3]) + 1) + PC[m[1]] + (m[2] === "#" ? 1 : m[2] === "b" ? -1 : 0) + sh : null; }).filter((x) => x != null);
+    if (!ms.length) return "";
+    const flat = toks.some((t) => /^[A-G]b/.test(t)), sp = 5, step = 20, W = 34 + ms.length * step, yb = 52, H = 88;
+    let svg = `<svg viewBox="0 0 ${W} ${H}" width="${W * 1.8}" height="${H * 1.8}" class="staff mel" role="img" aria-label="Melodie">`;
+    for (let i = 0; i < 5; i++) svg += `<line x1="2" x2="${W - 2}" y1="${yb - i * sp}" y2="${yb - i * sp}" class="sl"/>`;
+    svg += `<text x="4" y="${yb + 3}" class="clef" font-size="${sp * 5.2}">𝄞</text>`;
+    ms.forEach((m, i) => {
+      const s = spell(m, flat), st = s.oct * 7 + s.li, y = yb - (st - 30) * sp / 2, x = 34 + i * step - 6;
+      for (let k = 28; k >= st; k -= 2) { const ly = yb - (k - 30) * sp / 2; svg += `<line x1="${x - 7}" x2="${x + 7}" y1="${ly}" y2="${ly}" class="sl"/>`; }
+      for (let k = 40; k <= st; k += 2) { const ly = yb - (k - 30) * sp / 2; svg += `<line x1="${x - 7}" x2="${x + 7}" y1="${ly}" y2="${ly}" class="sl"/>`; }
+      if (s.acc) svg += `<text x="${x - 13}" y="${y + 3}" class="acc">${s.acc}</text>`;
+      svg += `<ellipse cx="${x}" cy="${y}" rx="4" ry="3" class="nh"/><text x="${x}" y="${H - 4}" text-anchor="middle" class="nn">${noteName(s)}</text>`;
+    });
+    return svg + "</svg>";
+  }
   let cache = {}, custom = {};
   function setCustom(m) { custom = m || {}; cache = {}; }
   function voicing(tok) {
@@ -289,7 +307,7 @@ const Chords = (() => {
   }
 
   function setInstrument(k) { if (k in INSTRUMENTS) { inst = k; cache = {}; } }
-  const api = { INSTRUMENTS, setInstrument, setCustom, play, tones, playTone, get instrument() { return inst; }, parse, voicing, diagram, isChordLine, transposeLine, analyze, NAMES };
+  const api = { INSTRUMENTS, setInstrument, setCustom, play, tones, playTone, get instrument() { return inst; }, parse, voicing, diagram, melodySvg, isChordLine, transposeLine, analyze, NAMES };
   if (typeof module !== "undefined") module.exports = api;
   return api;
 })();
