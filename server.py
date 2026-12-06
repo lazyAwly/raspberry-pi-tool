@@ -136,6 +136,10 @@ def clean_state(d):
                 cn = {str(n).strip()[:16] or "_": c for n, c in v["can"].items() if c in (1, 2) and not isinstance(c, bool)}
                 if cn:
                     p["can"] = dict(list(cn.items())[:12])
+            if isinstance(v.get("plays"), dict):
+                pl = {k: c for k, c in v["plays"].items() if isinstance(k, str) and re.fullmatch(r"20\d\d", k) and isint(c) and c > 0}
+                if pl:
+                    p["plays"] = {k: min(c, 99999) for k, c in sorted(pl.items())[-5:]}
             if isint(v.get("last")):
                 p["last"] = max(0, v["last"])
             if isinstance(v.get("notes"), str) and v["notes"].strip():
@@ -155,11 +159,18 @@ def clean_state(d):
             bw = x.get("bw")
             ok_bw = isinstance(bw, str) and (bw in ("all", "root") or re.fullmatch(r"\d{1,2}(,\d{1,2}){0,11}", bw))
             people.append({"n": x["n"].strip()[:16], "i": x["i"] if x.get("i") in INSTRUMENT_IDS else "uke", "bw": bw if ok_bw else "all"})
+    activity = {}
+    if isinstance(d.get("activity"), dict):
+        for day, m in sorted(d["activity"].items())[-800:]:
+            if isinstance(day, str) and re.fullmatch(r"20\d\d-\d\d-\d\d", day) and isinstance(m, dict):
+                mm = {str(n)[:16]: min(c, 9999) for n, c in list(m.items())[:10] if isint(c) and c > 0}
+                if mm:
+                    activity[day] = mm
     setlists = []
     for x in (d.get("setlists") or [])[:12] if isinstance(d.get("setlists"), list) else []:
         if isinstance(x, dict) and isinstance(x.get("n"), str) and x["n"].strip():
             setlists.append({"n": x["n"].strip()[:40], "ids": ids(x.get("ids"))})
-    return {"favorites": ids(d.get("favorites")), "setlist": ids(d.get("setlist")), "prefs": prefs, "chords": chords, "people": people, "setlists": setlists,
+    return {"favorites": ids(d.get("favorites")), "setlist": ids(d.get("setlist")), "prefs": prefs, "chords": chords, "people": people, "setlists": setlists, "activity": activity,
             "settings": _settings(d.get("settings"))}
 
 

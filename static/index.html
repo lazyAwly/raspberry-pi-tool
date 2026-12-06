@@ -91,6 +91,7 @@
     <button id="popbtn" title="Aktuelle Charts und beliebte Songs aller Zeiten zum Hinzufügen">🔥 Beliebte Songs</button>
     <button id="findbtn" title="Welche Songs kannst du mit deinen Akkorden spielen?">🧩 Akkord-Finder</button>
     <button id="quizbtn" title="Akkorde erkennen – Spiel für Kinder">🎓 Akkord-Quiz</button>
+    <button id="recapbtn" title="Was habt ihr dieses Jahr gespielt und gelernt?">🎁 Jahresrückblick</button>
     <button id="wishbtn" title="Songwünsche von Gästen (per QR-Code vom Handy)">🙋 Wunschbox</button>
     <button id="selmode" title="Mehrere Songs markieren: zur Setlist, Favorit oder löschen">☑ Auswählen</button>
   </div>
@@ -216,6 +217,13 @@
   <ul id="l-res"></ul>
   <p id="l-msg" class="msg"></p>
   <div class="row"><span class="sp"></span><button id="l-close">Schließen</button><button id="l-go" class="on">Start</button></div>
+</dialog>
+
+<dialog id="recapdlg">
+  <h2>🎁 Jahresrückblick</h2>
+  <div class="row"><label>Jahr</label><select id="rc-year"></select></div>
+  <div id="rc-body"></div>
+  <div class="row"><span class="sp"></span><button id="rc-close">Schließen</button></div>
 </dialog>
 
 <dialog id="wishdlg">

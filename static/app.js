@@ -49,6 +49,16 @@ const post = (path, body) => api(path, { method: "POST", headers: { "Content-Typ
 
 // ---------- Zustand (Favoriten, Setlist, Transponierung/Tempo je Song) ----------
 let saveT = null;
+const isoDay = (d = new Date()) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+let lastPlayed = { id: "", t: 0 };
+function logPlay(id, p) { // zählt Öffnen für den Jahresrückblick (gleicher Song binnen 2 Minuten zählt nicht doppelt)
+  if (lastPlayed.id === id && Date.now() - lastPlayed.t < 120000) return;
+  lastPlayed = { id, t: Date.now() };
+  const y = String(new Date().getFullYear());
+  p.plays = p.plays || {}; p.plays[y] = (p.plays[y] || 0) + 1;
+  S.activity = S.activity || {}; const day = (S.activity[isoDay()] = S.activity[isoDay()] || {}), k = me() || "_";
+  day[k] = (day[k] || 0) + 1;
+}
 function me() { return S.settings.person || ""; }
 function syncPerson() { // aktive Person übernimmt Instrument und Boomwhacker-Töne
   const p = (S.people || []).find((x) => x.n === me());
@@ -87,6 +97,7 @@ $("can").onclick = () => {
   const k = me() || "_", c = ((p.can[k] || 0) + 1) % 3;
   c ? (p.can[k] = c) : delete p.can[k];
   if (!Object.keys(p.can).length) delete p.can;
+  if (c === 2) { S.activity = S.activity || {}; const day = (S.activity[isoDay()] = S.activity[isoDay()] || {}); day["✅"] = (day["✅"] || 0) + 1; }
   saveState(); canUpdate();
   notify(c === 2 ? "✅ Kann ich: " + current.title : c === 1 ? "📚 Lerne ich: " + current.title : "Lernstand zurückgesetzt");
 };
@@ -267,7 +278,9 @@ async function openSong(id) {
   current = await api("/api/songs/" + id);
   const p = pref(id);
   current.transpose = p.transpose || 0;
-  p.last = Math.floor(Date.now() / 1000); saveState();
+  p.last = Math.floor(Date.now() / 1000);
+  logPlay(id, p);
+  saveState();
   page = 0; closeBig(); clearNext();
   if (p.bpm) Metronome.setBpm(p.bpm);
   $("title").textContent = current.title + (current.artist ? " – " + current.artist : "");
@@ -1580,3 +1593,35 @@ $("singbtn").onclick = () => {
   $("morepanel").hidden = true;
   if (on) { setFocus(true); notify("Mitsing-Ansicht an – zum Beenden unten auf ✕ tippen."); }
 };
+
+// ---------- Jahresrückblick ----------
+function recapBuild(year) {
+  const act = Object.entries(S.activity || {}).filter(([d]) => d.startsWith(year + "-")).sort();
+  const days = act.filter(([, m]) => Object.entries(m).some(([k, n]) => k !== "✅" && n > 0)).map(([d]) => d);
+  let best = 0, run = 0, prev = null;
+  for (const d of days) { const t = Date.parse(d + "T12:00:00"); run = prev !== null && Math.round((t - prev) / 864e5) === 1 ? run + 1 : 1; best = Math.max(best, run); prev = t; }
+  const per = {}; let plays = 0, learned = 0;
+  for (const [d, m] of act) for (const [k, n] of Object.entries(m)) {
+    if (k === "✅") { learned += n; continue; }
+    plays += n; const o = (per[k] = per[k] || { n: 0, days: new Set() }); o.n += n; o.days.add(d);
+  }
+  const top = songs.map((s) => ({ s, n: ((S.prefs[s.id] || {}).plays || {})[year] || 0 })).filter((x) => x.n).sort((a, b) => b.n - a.n).slice(0, 5);
+  return { days: days.length, best, plays, learned, per, top };
+}
+function recapShow() {
+  const year = $("rc-year").value, r = recapBuild(year), box = $("rc-body");
+  if (!r.plays) { box.innerHTML = '<p class="msg">Für dieses Jahr gibt es noch keine Daten. Ab jetzt wird mitgezählt, welche Songs ihr öffnet.</p>'; return; }
+  const esc2 = esc;
+  const people = Object.entries(r.per).sort((a, b) => b[1].n - a[1].n).map(([k, o]) => `<li><b>${esc2(k === "_" ? "Alle" : k)}</b> ${o.n} Songs an ${o.days.size} Tagen</li>`).join("");
+  box.innerHTML = `<div class="rc-tiles"><div><b>${r.plays}</b>Songs gespielt</div><div><b>${r.days}</b>Übungstage</div><div><b>${r.best}</b>Tage in Folge (Rekord)</div><div><b>${r.learned}</b>neu gelernt ✅</div></div>`
+    + (r.top.length ? `<h3>🏆 Lieblingssongs</h3><ol>${r.top.map((x) => `<li>${esc2(x.s.title)} <span class="msg">${x.n}×</span></li>`).join("")}</ol>` : "")
+    + `<h3>👤 Wer hat gespielt?</h3><ul>${people}</ul>`;
+}
+$("recapbtn").onclick = () => {
+  $("discmenu").hidden = true;
+  const y = new Date().getFullYear();
+  $("rc-year").innerHTML = [y, y - 1, y - 2].map((v) => `<option>${v}</option>`).join("");
+  recapShow(); $("recapdlg").showModal();
+};
+$("rc-year").onchange = recapShow;
+$("rc-close").onclick = () => $("recapdlg").close();

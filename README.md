@@ -173,3 +173,7 @@ Alternative: Cloudflare Tunnel (öffentliche Adresse; dann unbedingt `remote_pas
 
 - **🙋 Wunschbox** (✨ Entdecken): Zeigt einen QR-Code. Gäste scannen ihn mit dem Handy (selbes WLAN), suchen Songs und tippen „Wünschen“, optional mit Namen. Auf dem Bildschirm erscheint ein Hinweis bei neuen Wünschen. In der Wunschbox: ＋ zur Setlist, ▶ öffnen, ✕ entfernen. Mehrfach gewünschte Songs stehen oben. Gespeichert in `data/wishes.json`.
 - **🎤 Mitsingen** (⋯ Mehr): Nur der Text, sehr groß, ohne Akkorde, mit Fokus-Ansicht und Auto-Scroll. Beenden mit ✕ unten.
+
+## Neu: Jahresrückblick
+
+**🎁 Jahresrückblick** (✨ Entdecken): Zeigt für das gewählte Jahr, wie viele Songs gespielt wurden, die Übungstage, den Rekord an Tagen in Folge, neu gelernte Songs (✅), die fünf Lieblingssongs und wer wie viel gespielt hat (nach 👤 Personen). Gezählt wird ab dem Update, jedes Öffnen eines Songs zählt (derselbe Song innerhalb von 2 Minuten nur einmal). Die Daten liegen in `state.json` und sind im Backup enthalten.

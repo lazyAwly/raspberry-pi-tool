@@ -368,3 +368,8 @@ body.focus #bwbar { display:none; }
 body.singalong .ln[data-c="1"]{display:none}
 body.singalong #tab{font-family:system-ui,sans-serif;font-weight:700;font-size:min(64px,7vw);line-height:1.5;white-space:pre-wrap}
 body.singalong #chordstrip,body.singalong #strumbar,body.singalong #bwbar{display:none}
+
+.rc-tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:12px 0}
+.rc-tiles div{background:#222;border-radius:12px;padding:12px;text-align:center;font-size:14px;color:#aaa}
+.rc-tiles b{display:block;font-size:34px;color:#ff9a3c}
+#recapdlg h3{margin:14px 0 4px}#recapdlg ol,#recapdlg ul{margin:0;padding-left:22px}
