@@ -160,3 +160,11 @@ Instrument **Altsaxophon (Es)** oder **Tenorsaxophon (B)** (Auswahl oben rechts 
 2. Tailscale auf Handy/Mac installieren, mit demselben Konto anmelden.
 3. Erreichbar unter `http://<pi-name>:8080` (Name steht in der Tailscale-App). Keine Portfreigabe im Router nötig.
 Alternative: Cloudflare Tunnel (öffentliche Adresse; dann unbedingt `remote_password` setzen). Portfreigabe im Router wird nicht empfohlen.
+
+## Neu: Leichter spielen, Setlists für Anlässe, Foto-Import, Handy, Hinweise
+
+- **💡 Leichter spielen** (⋯ Mehr): Ein Klick wählt Kapo und Vereinfachung mit den leichtesten Griffen und sagt, wie viele Akkorde es vorher und nachher sind. „Rückgängig“ stellt alles wieder her.
+- **📂 Setlists** (Tab Setlist): Setlist unter einem Namen speichern (Weihnachtsfeier, Geburtstag …) und später laden, mit Rückgängig. Bis zu 12.
+- **📷 Foto vom Liederbuch** (Song-Dialog): Die KI liest Text und Akkorde von einem Foto ab. Die Kosten werden angezeigt, das Ergebnis bitte prüfen.
+- **📱 Handy-Fernbedienung:** Songs per ＋ zur Setlist hinzufügen, entfernen und mit ▲▼ umsortieren; neuer Knopf „💡 Leichter spielen“.
+- **⚠ Hinweise:** Erscheint oben, wenn Update, Backup oder KI-Anfrage zuletzt fehlgeschlagen sind, der Speicherplatz knapp wird oder die letzte Sicherung zu alt ist.

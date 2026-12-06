@@ -183,6 +183,7 @@ function renderList() {
   refreshTags(); refreshArtists(); $("sortsel").value = sortBy;
   const hits = visibleSongs();
   $("setprint").hidden = tab !== "set" || !hits.length;
+  $("slbtn").hidden = tab !== "set";
   $("cansel").hidden = !songs.some((s) => (S.prefs[s.id] || {}).can);
   $("clearf").hidden = !artistF && !tagF && !$("cansel").value;
   $("selbar").hidden = !selMode; $("sel-n").textContent = `${picked.size} ausgewählt`;
@@ -486,15 +487,16 @@ function setCapo(c) {
   pref(current.id).capo = Math.max(0, Math.min(9, c)); saveState(); renderSong(); if (big) openBig();
 }
 function suggestEasy() {
-  let best = 0, bestCost = Infinity;
-  for (let c = 0; c <= 5; c++) {
-    const k = cost(Chords.analyze(current.text, current.transpose - c, simp()).chords);
-    if (k < bestCost) { bestCost = k; best = c; }
-  }
-  const have = pref(current.id).capo || 0;
-  if (best === have) return alert(have ? `Kapo ${have} ist schon die einfachste Variante.` : "Ohne Kapo ist es schon die einfachste Variante.");
-  const names = Chords.analyze(current.text, current.transpose - best, simp()).chords.join(" ");
-  if (confirm(`Mit Kapo ${best} im ${best}. Bund klingt der Song gleich, und die Griffe werden einfacher:\n${names}\n\nÜbernehmen?`)) setCapo(best);
+  const p = pref(current.id), old = { capo: p.capo || 0, simple: p.simple || 0 };
+  const ev = (c, s) => { const ch = Chords.analyze(current.text, current.transpose - c, s).chords; return { n: ch.length, k: cost(ch) + s * 0.6 + c * 0.15 }; };
+  const before = ev(old.capo, old.simple);
+  let best = { ...old, ...before };
+  const I = Chords.INSTRUMENTS[Chords.instrument], maxCapo = I.keys || I.sax ? 0 : 7; // Kapo nur bei Saiteninstrumenten
+  for (let c = 0; c <= maxCapo; c++) for (let s = 0; s <= 2; s++) { const r = ev(c, s); if (r.k < best.k - 0.01) best = { capo: c, simple: s, ...r }; }
+  if (best.capo === old.capo && best.simple === old.simple) return notify("Das ist schon die einfachste Variante.");
+  p.capo = best.capo; p.simple = best.simple; saveState(); renderSong(); if (big) openBig();
+  const how = [best.capo ? "Kapo " + best.capo : "", best.simple ? (best.simple > 1 ? "stark vereinfacht" : "vereinfacht") : ""].filter(Boolean).join(" + ") || "ohne Kapo, Originalakkorde";
+  notify(`Leichter: ${how} – ${best.n} statt ${before.n} Akkorde`, "Rückgängig", () => { p.capo = old.capo; p.simple = old.simple; saveState(); renderSong(); if (big) openBig(); }, 10000);
 }
 
 function transpose(d) {
@@ -832,6 +834,23 @@ $("f-ai").onclick = async () => {
     notify(costText(r.usage), "", null, 12000);
   } catch (e) { $("f-msg").textContent = "Fehler: " + e.message; }
   $("f-ai").disabled = false;
+};
+
+$("f-photo").onchange = async (e) => {
+  const f = e.target.files[0]; e.target.value = "";
+  if (!f) return;
+  $("f-msg").textContent = "Foto wird gelesen … (bis zu einer Minute)";
+  try {
+    const bmp = await createImageBitmap(f), k = Math.min(1, 1800 / Math.max(bmp.width, bmp.height));
+    const cv = Object.assign(document.createElement("canvas"), { width: Math.round(bmp.width * k), height: Math.round(bmp.height * k) });
+    cv.getContext("2d").drawImage(bmp, 0, 0, cv.width, cv.height);
+    const b64 = cv.toDataURL("image/jpeg", 0.85).split(",")[1];
+    const r = await post("/api/ai-photo", { image: b64, media: "image/jpeg", title: $("f-title").value });
+    const cur = $("f-text").value.trim();
+    $("f-text").value = cur ? cur + "\n\n" + r.text : r.text;
+    $("f-msg").textContent = "✓ Abgelesen. Bitte Text und Akkorde prüfen – die KI kann sich verlesen.\n" + costText(r.usage);
+    notify(costText(r.usage), "", null, 12000);
+  } catch (err) { $("f-msg").textContent = "Fehler: " + err.message; }
 };
 
 // ---------- Einstellungen ----------
@@ -1275,7 +1294,7 @@ if (isDisplay) {
     if (!current) return;
     ({ scroll: toggleScroll, faster: () => setSpeed(1.25), slower: () => setSpeed(0.8), tup: () => transpose(1), tdown: () => transpose(-1),
       next: () => goSetlist(1), prev: () => goSetlist(-1), big: () => (big ? closeBig() : openBig()), pagenext: () => (big ? bigStep(1) : turnPage(1)),
-      pageprev: () => (big ? bigStep(-1) : turnPage(-1)), secnext: () => stepSection(1), secprev: () => stepSection(-1), focus: () => setFocus(!document.body.classList.contains("focus")), simple: () => $("simple").click(), capoup: () => $("capoup").click(), capodown: () => $("capodn").click() })[c]?.();
+      pageprev: () => (big ? bigStep(-1) : turnPage(-1)), secnext: () => stepSection(1), secprev: () => stepSection(-1), focus: () => setFocus(!document.body.classList.contains("focus")), simple: () => $("simple").click(), easy: () => suggestEasy(), capoup: () => $("capoup").click(), capodown: () => $("capodn").click() })[c]?.();
   };
   setInterval(async () => {
     try {
@@ -1283,7 +1302,13 @@ if (isDisplay) {
       if (rseq === null) { rseq = r.seq; return; } // alte Befehle nicht nachholen
       rseq = r.seq;
       for (const c of r.cmds) {
-        if (c.cmd === "open") { if (Fireplace.active) Fireplace.stop(); lastInput = Date.now(); openSong(c.arg).catch(() => {}); } else runCmd(c.cmd);
+        if (["setadd", "setrm", "setup", "setdown"].includes(c.cmd)) {
+          const id = c.arg;
+          if (c.cmd === "setadd") { if (!S.setlist.includes(id) && songs.some((s) => s.id === id)) S.setlist.push(id); }
+          else if (c.cmd === "setrm") S.setlist = S.setlist.filter((i) => i !== id);
+          else move(id, c.cmd === "setup" ? -1 : 1);
+          saveState(); renderList(); if (current) renderSong();
+        } else if (c.cmd === "open") { if (Fireplace.active) Fireplace.stop(); lastInput = Date.now(); openSong(c.arg).catch(() => {}); } else runCmd(c.cmd);
       }
       const st = current ? { id: current.id, title: current.title, scrolling, speed: speed(), transpose: current.transpose, big, simple: simp(), capo: pref(current.id).capo || 0, fire: Fireplace.active } : { fire: Fireplace.active };
       const js = JSON.stringify(st);
@@ -1463,3 +1488,45 @@ function quizNext() {
 }
 $("quizbtn").onclick = () => { $("discmenu").hidden = true; qScore = qTotal = qStreak = 0; $("qz-score").textContent = ""; delete $("qz-opts").dataset.done; $("quizdlg").showModal(); quizNext(); };
 $("qz-close").onclick = () => $("quizdlg").close();
+
+// ---------- Setlists für Anlässe ----------
+function slDraw() {
+  const ul = $("sl-list"); ul.innerHTML = "";
+  const byId = new Set(songs.map((s) => s.id));
+  for (const sl of S.setlists || []) {
+    const li = document.createElement("li"), n = sl.ids.filter((i) => byId.has(i)).length;
+    li.innerHTML = `<span class="t"></span> <span class="msg">${n} Songs</span>`;
+    li.querySelector(".t").textContent = sl.n;
+    const ld = Object.assign(document.createElement("button"), { textContent: "Laden", className: "mini" });
+    ld.onclick = () => {
+      const old = S.setlist.slice();
+      S.setlist = sl.ids.filter((i) => byId.has(i)); saveState(); renderList(); $("sldlg").close();
+      notify(`Setlist „${sl.n}“ geladen (${S.setlist.length} Songs)`, "Rückgängig", () => { S.setlist = old; saveState(); renderList(); }, 10000);
+    };
+    const de = Object.assign(document.createElement("button"), { textContent: "🗑", className: "mini", title: "Setlist-Vorlage löschen" });
+    de.onclick = () => { S.setlists = S.setlists.filter((x) => x !== sl); saveState(); slDraw(); };
+    li.append(ld, de); ul.append(li);
+  }
+  if (!ul.children.length) ul.innerHTML = '<li class="empty">Noch keine gespeicherten Setlists.</li>';
+}
+$("slbtn").onclick = () => { $("sl-msg").textContent = ""; slDraw(); $("sldlg").showModal(); };
+$("sl-close").onclick = () => $("sldlg").close();
+$("sl-save").onclick = () => {
+  const n = $("sl-name").value.trim().slice(0, 40);
+  if (!n) return ($("sl-msg").textContent = "Bitte einen Namen eingeben.");
+  if (!S.setlist.length) return ($("sl-msg").textContent = "Die aktuelle Setlist ist leer.");
+  S.setlists = S.setlists || [];
+  const ex = S.setlists.find((x) => x.n === n);
+  if (ex) ex.ids = S.setlist.slice(); else if (S.setlists.length < 12) S.setlists.push({ n, ids: S.setlist.slice() }); else return ($("sl-msg").textContent = "Maximal 12 Setlists – bitte eine löschen.");
+  saveState(); $("sl-name").value = ""; $("sl-msg").textContent = `✓ „${n}“ gespeichert.`; slDraw();
+};
+
+// ---------- Fehler-Hinweis ----------
+let healthMsgs = [];
+async function checkHealth() {
+  try { healthMsgs = (await api("/api/health")).issues.map((i) => i.msg); } catch { healthMsgs = []; }
+  $("warn").hidden = !healthMsgs.length;
+  $("warn").title = healthMsgs.join("\n");
+}
+$("warn").onclick = () => notify("⚠ " + healthMsgs.join("\n⚠ "), "", null, 20000);
+checkHealth(); setInterval(checkHealth, 300000);

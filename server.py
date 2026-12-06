@@ -155,7 +155,11 @@ def clean_state(d):
             bw = x.get("bw")
             ok_bw = isinstance(bw, str) and (bw in ("all", "root") or re.fullmatch(r"\d{1,2}(,\d{1,2}){0,11}", bw))
             people.append({"n": x["n"].strip()[:16], "i": x["i"] if x.get("i") in INSTRUMENT_IDS else "uke", "bw": bw if ok_bw else "all"})
-    return {"favorites": ids(d.get("favorites")), "setlist": ids(d.get("setlist")), "prefs": prefs, "chords": chords, "people": people,
+    setlists = []
+    for x in (d.get("setlists") or [])[:12] if isinstance(d.get("setlists"), list) else []:
+        if isinstance(x, dict) and isinstance(x.get("n"), str) and x["n"].strip():
+            setlists.append({"n": x["n"].strip()[:40], "ids": ids(x.get("ids"))})
+    return {"favorites": ids(d.get("favorites")), "setlist": ids(d.get("setlist")), "prefs": prefs, "chords": chords, "people": people, "setlists": setlists,
             "settings": _settings(d.get("settings"))}
 
 
@@ -495,11 +499,50 @@ def _record_usage(tin, tout):
     return {"in": tin, "out": tout, "usd": round(usd, 6), "total_usd": total}
 
 
+HEALTH = {}  # Schlüssel -> (Zeitpunkt, Meldung): letzte bekannte Fehler, werden bei Erfolg gelöscht
+
+
+def health_set(key, msg=None):
+    if msg:
+        HEALTH[key] = (time.time(), msg)
+    else:
+        HEALTH.pop(key, None)
+
+
+def health_issues():
+    out = [{"key": k, "msg": m, "at": int(t)} for k, (t, m) in HEALTH.items()]
+    try:
+        free = shutil.disk_usage(str(STATE_FILE.parent)).free
+        if free < 300_000_000:
+            out.append({"key": "disk", "msg": f"Speicherplatz wird knapp (noch {free // 1_000_000} MB frei)."})
+    except OSError:
+        pass
+    try:
+        if any(SONGS.glob("*.txt")):
+            newest = max((q.stat().st_mtime for q in BACKUPS.glob("ukulele-*.zip")), default=0) if BACKUPS.is_dir() else 0
+            songs_old = min(q.stat().st_mtime for q in SONGS.glob("*.txt"))
+            if time.time() - newest > 3 * 86400 and time.time() - songs_old > 3 * 86400 and not any("backup" in i["key"] for i in out):
+                out.append({"key": "backup-old", "msg": "Die letzte automatische Sicherung ist älter als 3 Tage."})
+    except (OSError, ValueError):
+        pass
+    return out
+
+
 def _claude(system, user, max_tokens=3000):
+    try:
+        return _claude_raw(system, user, max_tokens)
+    except ValueError:
+        raise  # fehlender Schlüssel ist kein Fehler im Betrieb
+    except Exception as e:
+        health_set("ai", f"KI-Anfrage fehlgeschlagen: {e}")
+        raise
+
+
+def _claude_raw(system, user, max_tokens=3000):
     k = ai_key()
     if not k:
         raise ValueError("Kein KI-Schlüssel hinterlegt (⚙ Einstellungen).")
-    body = json.dumps({"model": AI_MODEL, "max_tokens": max_tokens, "system": system, "messages": [{"role": "user", "content": user}]}).encode()
+    body = json.dumps({"model": AI_MODEL, "max_tokens": max_tokens, "system": system, "messages": [{"role": "user", "content": user}]}).encode()  # user: Text oder Liste von Inhaltsblöcken (Bild)
     req = urllib.request.Request(AI_BASE + "/v1/messages", data=body, headers={
         "x-api-key": k, "anthropic-version": "2023-06-01", "content-type": "application/json"})
     try:
@@ -512,6 +555,7 @@ def _claude(system, user, max_tokens=3000):
         except (ValueError, OSError):
             pass
         raise OSError(f"KI-Anfrage abgelehnt ({e.code}) {detail}".strip())
+    health_set("ai")
     text = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text").strip("\n")
     u = data.get("usage") or {}
     tin = int(u.get("input_tokens", 0) or 0) + int(u.get("cache_creation_input_tokens", 0) or 0) + int(u.get("cache_read_input_tokens", 0) or 0)
@@ -570,6 +614,20 @@ def ai_harmony(title, artist, text):
         if i in pos and pos[i] in hints:
             res.append("~ " + hints[pos[i]])
     return "\n".join(res), usage
+
+
+def ai_photo(b64, media, title):
+    """Liest Liedtext mit Akkorden von einem Foto (Liederbuch, Zettel) ab."""
+    if media not in ("image/jpeg", "image/png", "image/webp") or not re.fullmatch(r"[A-Za-z0-9+/=]{100,}", b64):
+        raise ValueError("Kein gültiges Bild.")
+    system = ("Du liest ein Foto einer Liedseite (Liederbuch, Notizzettel, Akkordblatt) ab und gibst es als reinen Text zurück: "
+              "Akkorde in eigenen Zeilen genau über der Silbe, an der sie wechseln (Leerzeichen zur Ausrichtung), darunter die Textzeile. "
+              "Strophen durch Leerzeilen trennen, Abschnittsüberschriften wie 'Refrain' als eigene Zeile. Akkordnamen im Format C, Am, G7, F#m, Bb. "
+              "Wenn nur Text ohne Akkorde zu sehen ist, gib nur den Text zurück. Erfinde nichts dazu, lass Unleserliches weg. "
+              "Gib NUR den abgelesenen Songtext aus, ohne Einleitung oder Kommentar.")
+    content = [{"type": "image", "source": {"type": "base64", "media_type": media, "data": b64}},
+               {"type": "text", "text": f"Titel (falls bekannt): {title or 'unbekannt'}"}]
+    return _claude(system, content, 3500)
 
 
 NOTE_RE = re.compile(r"[A-G][#b]?[3-6]")
@@ -695,8 +753,9 @@ def _backup_loop():
         try:
             if time.localtime().tm_hour >= 3 and any(SONGS.glob("*.txt")):
                 backup_now()
-        except OSError:
-            pass
+                health_set("backup")
+        except (OSError, zipfile.BadZipFile) as e:
+            health_set("backup", f"Die automatische Sicherung ist fehlgeschlagen: {e}")
         time.sleep(1800)
 
 
@@ -755,6 +814,10 @@ def update_status():
         text = log.read_text(encoding="utf-8", errors="replace")[-1500:]
     except OSError:
         text = ""
+    if not req.exists() and re.search(r"(?i)fehler|error|failed|fehlgeschlagen", text[-400:]):
+        health_set("update", "Das letzte Update meldet einen Fehler (siehe ⚙ → Update).")
+    elif text and not req.exists():
+        health_set("update")
     return {"pending": req.exists(), "log": text, "version": current_version()}
 
 
@@ -767,17 +830,20 @@ def request_update():
 # ---------- Fernbedienung (Handy steuert den Pi-Bildschirm) ----------
 REMOTE_LOCK = threading.Lock()
 REMOTE = {"seq": 0, "cmds": collections.deque(maxlen=60), "status": {}, "status_at": 0}
-REMOTE_CMDS = {"open", "scroll", "faster", "slower", "tup", "tdown", "next", "prev", "big", "pagenext", "pageprev", "secnext", "secprev", "focus", "fire", "wake", "home", "simple", "capoup", "capodown"}
+REMOTE_CMDS = {"open", "scroll", "faster", "slower", "tup", "tdown", "next", "prev", "big", "pagenext", "pageprev", "secnext", "secprev", "focus", "fire", "wake", "home", "simple", "capoup", "capodown", "easy", "setadd", "setrm", "setup", "setdown"}
+
+
+ID_CMDS = {"open", "setadd", "setrm", "setup", "setdown"}
 
 
 def remote_push(cmd, arg=""):
     if cmd not in REMOTE_CMDS:
         raise ValueError("unbekannter Befehl")
-    if cmd == "open" and not (isinstance(arg, str) and SLUG.fullmatch(arg)):
+    if cmd in ID_CMDS and not (isinstance(arg, str) and SLUG.fullmatch(arg)):
         raise ValueError("ungültige id")
     with REMOTE_LOCK:
         REMOTE["seq"] += 1
-        REMOTE["cmds"].append((REMOTE["seq"], cmd, arg if cmd == "open" else ""))
+        REMOTE["cmds"].append((REMOTE["seq"], cmd, arg if cmd in ID_CMDS else ""))
         return REMOTE["seq"]
 
 
@@ -1001,6 +1067,8 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(update_check())
             except (urllib.error.URLError, OSError, ValueError) as e:
                 return self._json({"error": f"GitHub nicht erreichbar: {e}"}, 502)
+        if path == "/api/health":
+            return self._json({"issues": health_issues()})
         if path == "/api/update-status":
             return self._json(update_status())
         if path == "/api/search":
@@ -1082,6 +1150,9 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json({"ai": bool(ai_key())})
             if self.path == "/api/ai-harmony":
                 text, usage = ai_harmony(str(d.get("title", ""))[:200], str(d.get("artist", ""))[:200], str(d.get("text", ""))[:20000])
+                return self._json({"text": text, "usage": usage})
+            if self.path == "/api/ai-photo":
+                text, usage = ai_photo(str(d.get("image", "")), str(d.get("media", "")), str(d.get("title", ""))[:200])
                 return self._json({"text": text, "usage": usage})
             if self.path == "/api/ai-melody":
                 text, usage = ai_melody(str(d.get("title", ""))[:200], str(d.get("artist", ""))[:200], str(d.get("text", ""))[:20000])
