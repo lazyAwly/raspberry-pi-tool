@@ -50,7 +50,7 @@
 </nav>
 <div id="morepanel" hidden>
   <div class="mrow2"><span class="ml">Kapo</span><div class="seg"><button id="capodn">−</button><span id="capo" class="val">0</span><button id="capoup">＋</button></div><button id="easy" title="Wählt per Klick Kapo und Vereinfachung mit den leichtesten Griffen (mit Rückgängig)">💡 Leichter spielen</button><button id="simple" title="Schwere Akkorde vereinfachen">🪶 Einfach</button></div>
-  <div class="mrow2"><span class="ml">Ansicht</span><button id="chords" class="on">🎼 Akkorde</button><button id="bigbtn" title="Große Akkord-Ansicht (B)">🔎 Groß</button><button id="pagebtn" title="Seitenweise (P)">📄 Seiten</button><button id="focusbtn" title="Leisten ausblenden (F)">🎬 Fokus</button><div class="seg"><button id="smaller">A−</button><button id="bigger">A+</button><button id="fitbtn" title="Schrift so wählen, dass die breiteste Zeile passt">↔ Passend</button></div></div>
+  <div class="mrow2"><span class="ml">Ansicht</span><button id="chords" class="on">🎼 Akkorde</button><button id="singbtn" title="Nur Text, sehr groß – zum Mitsingen für Gruppen">🎤 Mitsingen</button><button id="bigbtn" title="Große Akkord-Ansicht (B)">🔎 Groß</button><button id="pagebtn" title="Seitenweise (P)">📄 Seiten</button><button id="focusbtn" title="Leisten ausblenden (F)">🎬 Fokus</button><div class="seg"><button id="smaller">A−</button><button id="bigger">A+</button><button id="fitbtn" title="Schrift so wählen, dass die breiteste Zeile passt">↔ Passend</button></div></div>
   <div class="mrow2"><span class="ml">Üben</span><button id="trainbtn">🏋 Akkordwechsel</button><button id="chfix">✎ Griffe anpassen</button><button id="harmbtn">🎶 Zweite Stimme</button></div>
   <div class="mrow2" id="secrow" hidden><span class="ml">Springen</span><div id="secs"></div></div>
   <div class="mrow2"><span class="ml">Song</span><button id="setl" title="Zur Setlist hinzufügen">＋ Setlist</button><button id="notebtn" title="Notiz, Stichworte, Schlagmuster">📝 Notiz</button><button id="edit">✎ Bearbeiten</button><button id="printbtn" title="Song drucken">🖨 Drucken</button><button id="delsong" class="danger" title="Song aus der Bibliothek löschen">🗑 Löschen</button></div>
@@ -91,6 +91,7 @@
     <button id="popbtn" title="Aktuelle Charts und beliebte Songs aller Zeiten zum Hinzufügen">🔥 Beliebte Songs</button>
     <button id="findbtn" title="Welche Songs kannst du mit deinen Akkorden spielen?">🧩 Akkord-Finder</button>
     <button id="quizbtn" title="Akkorde erkennen – Spiel für Kinder">🎓 Akkord-Quiz</button>
+    <button id="wishbtn" title="Songwünsche von Gästen (per QR-Code vom Handy)">🙋 Wunschbox</button>
     <button id="selmode" title="Mehrere Songs markieren: zur Setlist, Favorit oder löschen">☑ Auswählen</button>
   </div>
   <ul id="list"></ul>
@@ -215,6 +216,14 @@
   <ul id="l-res"></ul>
   <p id="l-msg" class="msg"></p>
   <div class="row"><span class="sp"></span><button id="l-close">Schließen</button><button id="l-go" class="on">Start</button></div>
+</dialog>
+
+<dialog id="wishdlg">
+  <h2>Wunschbox</h2>
+  <p class="msg">Gäste scannen den Code und wünschen sich Songs. Ihr Handy muss im selben WLAN sein.</p>
+  <div class="row"><div id="w-qr"></div><div id="w-url" class="msg"></div></div>
+  <ul id="w-list"></ul>
+  <div class="row"><button id="w-clear">Alle Wünsche löschen</button><span class="sp"></span><button id="w-close">Schließen</button></div>
 </dialog>
 
 <dialog id="sldlg">

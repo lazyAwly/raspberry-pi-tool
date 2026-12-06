@@ -401,7 +401,7 @@ function setView(song) {
   $("songbar").hidden = !song;
   $("back").hidden = !song;
   if (!song) {
-    stopScroll(); closeBig(); setFocus(false); $("morepanel").hidden = true; $("pageinfo").hidden = true; current = null; $("title").textContent = "Ukulele"; $("chordstrip").hidden = true; $("strumbar").hidden = true; $("notebar").hidden = true; $("bwbar").hidden = true; $("library").scrollTop = 0; window.scrollTo(0, 0);
+    stopScroll(); closeBig(); setFocus(false); document.body.classList.remove("singalong"); $("singbtn").classList.remove("on"); $("morepanel").hidden = true; $("pageinfo").hidden = true; current = null; $("title").textContent = "Ukulele"; $("chordstrip").hidden = true; $("strumbar").hidden = true; $("notebar").hidden = true; $("bwbar").hidden = true; $("library").scrollTop = 0; window.scrollTo(0, 0);
     renderList(); $("search").focus();
   }
 }
@@ -1128,7 +1128,7 @@ function setFocus(on) {
   document.body.classList.toggle("focus", on);
   $("fpill").hidden = !on;
   if (on) { $("fp-speed").textContent = speed(); $("fp-play").textContent = scrolling ? "⏸" : "▶"; $("morepanel").hidden = true; }
-  else focusByScroll = false;
+  else { focusByScroll = false; document.body.classList.remove("singalong"); $("singbtn").classList.remove("on"); }
   if (paged && current) setTimeout(layoutPaged, 0);
 }
 $("focusbtn").onclick = () => setFocus(true);
@@ -1530,3 +1530,53 @@ async function checkHealth() {
 }
 $("warn").onclick = () => notify("⚠ " + healthMsgs.join("\n⚠ "), "", null, 20000);
 checkHealth(); setInterval(checkHealth, 300000);
+
+// ---------- Wunschbox ----------
+let wishN = 0;
+async function wishLoad() {
+  let ws = [];
+  try { ws = await api("/api/wishes"); } catch {}
+  const by = Object.fromEntries(songs.map((s) => [s.id, s]));
+  ws = ws.filter((w) => by[w.id]).sort((a, b) => b.votes - a.votes || a.at - b.at);
+  $("wishbtn").textContent = "🙋 Wunschbox" + (ws.length ? ` (${ws.length})` : "");
+  if (isDisplay && ws.length > wishN && wishN >= 0 && !$("wishdlg").open) notify("🙋 Neuer Songwunsch: " + by[ws[ws.length - 1].id].title);
+  wishN = ws.length;
+  return { ws, by };
+}
+async function wishShow() {
+  const { ws, by } = await wishLoad(), ul = $("w-list"); ul.innerHTML = "";
+  for (const w of ws) {
+    const s = by[w.id], li = document.createElement("li");
+    li.innerHTML = '<span class="t"></span> <span class="msg"></span>';
+    li.querySelector(".t").textContent = s.title + (s.artist ? " – " + s.artist : "");
+    li.querySelector(".msg").textContent = (w.votes > 1 ? w.votes + "× " : "") + w.names.join(", ");
+    const mk = (label, fn, title) => { const b = Object.assign(document.createElement("button"), { textContent: label, className: "mini", title }); b.onclick = fn; return b; };
+    li.append(
+      mk("＋", () => { if (!S.setlist.includes(s.id)) S.setlist.push(s.id); saveState(); notify("In der Setlist: " + s.title); }, "Zur Setlist"),
+      mk("▶", () => { $("wishdlg").close(); openSong(s.id); }, "Öffnen"),
+      mk("✕", async () => { await post("/api/wishes-clear", { id: s.id }); wishShow(); }, "Wunsch entfernen"));
+    ul.append(li);
+  }
+  if (!ws.length) ul.innerHTML = '<li class="empty">Noch keine Wünsche.</li>';
+}
+$("wishbtn").onclick = async () => {
+  $("discmenu").hidden = true;
+  const st = (await api("/api/status").catch(() => null)) || {}, port = location.port && location.port !== "80" ? ":" + location.port : "";
+  const url = st.ip ? `http://${st.ip}${port}/wish.html` : `http://${st.host || "ukulele"}.local${port}/wish.html`;
+  $("w-url").textContent = url;
+  try { const q = qrcode(0, "M"); q.addData(url); q.make(); $("w-qr").innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); } catch { $("w-qr").textContent = ""; }
+  $("wishdlg").showModal(); wishShow();
+};
+$("w-close").onclick = () => $("wishdlg").close();
+$("w-clear").onclick = async () => { if (confirm("Alle Wünsche löschen?")) { await post("/api/wishes-clear", {}); wishShow(); } };
+setTimeout(wishLoad, 2500); setInterval(wishLoad, 60000);
+
+// ---------- Mitsingen: nur Text, sehr groß ----------
+$("singbtn").onclick = () => {
+  const on = !document.body.classList.contains("singalong");
+  if (on && paged) $("pagebtn").click();
+  document.body.classList.toggle("singalong", on);
+  $("singbtn").classList.toggle("on", on);
+  $("morepanel").hidden = true;
+  if (on) { setFocus(true); notify("Mitsing-Ansicht an – zum Beenden unten auf ✕ tippen."); }
+};

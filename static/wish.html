@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wunsch-Song</title>
+<style>
+body{margin:0;font:17px system-ui,sans-serif;background:#111;color:#eee}
+header{padding:1rem;font-size:1.3rem;font-weight:700}
+.row{display:flex;gap:.5rem;padding:0 1rem .6rem}
+input{flex:1;padding:.8rem;border-radius:.6rem;border:0;background:#222;color:#fff;font-size:1rem}
+ul{list-style:none;margin:0;padding:0 1rem 2rem}
+li{background:#1c1c1e;border-radius:.6rem;padding:.7rem .9rem;margin-bottom:.4rem;display:flex;align-items:center;gap:.6rem}
+li .m{flex:1}li .a{color:#999;font-size:.9rem}
+button{padding:.6rem 1rem;border:0;border-radius:.5rem;background:#ff9a3c;color:#000;font-weight:700;font-size:1rem}
+li.done button{background:#2e7d32;color:#fff}
+#msg{padding:0 1rem .6rem;color:#8fd48f;min-height:1.3em}
+</style></head><body>
+<header>🎵 Wünsch dir einen Song</header>
+<div class="row"><input id="name" maxlength="16" placeholder="Dein Name (optional)"></div>
+<div class="row"><input id="q" type="search" placeholder="Song suchen …"></div>
+<div id="msg"></div>
+<ul id="l"></ul>
+<script>
+const $=(i)=>document.getElementById(i);let songs=[];const done=new Set(JSON.parse(sessionStorage.w||"[]"));
+$("name").value=localStorage.wname||"";
+function draw(){const q=$("q").value.trim().toLowerCase();$("l").innerHTML="";
+ for(const s of songs.filter(s=>(s.title+" "+s.artist).toLowerCase().includes(q)).slice(0,60)){
+  const li=document.createElement("li");li.className=done.has(s.id)?"done":"";
+  li.innerHTML='<div class="m"><div class="t"></div><div class="a"></div></div><button></button>';
+  li.querySelector(".t").textContent=s.title;li.querySelector(".a").textContent=s.artist;
+  const b=li.querySelector("button");b.textContent=done.has(s.id)?"✓":"Wünschen";
+  b.onclick=async()=>{localStorage.wname=$("name").value;
+   const r=await fetch("/api/wishes",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:s.id,name:$("name").value})});
+   if(r.ok){done.add(s.id);sessionStorage.w=JSON.stringify([...done]);$("msg").textContent="Gewünscht: "+s.title+" 🎉";draw();}else $("msg").textContent="Das hat nicht geklappt.";};
+  $("l").append(li);}}
+$("q").oninput=draw;
+fetch("/api/songs").then(r=>r.json()).then(x=>{songs=x;draw();});
+</script></body></html>

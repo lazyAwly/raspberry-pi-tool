@@ -361,3 +361,10 @@ body.focus #bwbar { display:none; }
 #can.on{background:#2e7d32}
 .melr{display:block;margin:2px 0 6px}.melr svg{max-width:100%;height:auto;color:var(--muted)}
 #sl-list{list-style:none;padding:0;margin:10px 0}#sl-list li{display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid #333}#sl-list .t{flex:1}
+
+#w-list{list-style:none;padding:0;margin:10px 0;max-height:40vh;overflow:auto}
+#w-list li{display:flex;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid #333}#w-list .t{flex:1}
+#w-qr{width:140px;height:140px;background:#fff;padding:6px;border-radius:8px}#w-url{word-break:break-all;align-self:center;padding-left:12px}
+body.singalong .ln[data-c="1"]{display:none}
+body.singalong #tab{font-family:system-ui,sans-serif;font-weight:700;font-size:min(64px,7vw);line-height:1.5;white-space:pre-wrap}
+body.singalong #chordstrip,body.singalong #strumbar,body.singalong #bwbar{display:none}

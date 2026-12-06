@@ -168,3 +168,8 @@ Alternative: Cloudflare Tunnel (öffentliche Adresse; dann unbedingt `remote_pas
 - **📷 Foto vom Liederbuch** (Song-Dialog): Die KI liest Text und Akkorde von einem Foto ab. Die Kosten werden angezeigt, das Ergebnis bitte prüfen.
 - **📱 Handy-Fernbedienung:** Songs per ＋ zur Setlist hinzufügen, entfernen und mit ▲▼ umsortieren; neuer Knopf „💡 Leichter spielen“.
 - **⚠ Hinweise:** Erscheint oben, wenn Update, Backup oder KI-Anfrage zuletzt fehlgeschlagen sind, der Speicherplatz knapp wird oder die letzte Sicherung zu alt ist.
+
+## Neu: Wunschbox und Mitsing-Ansicht
+
+- **🙋 Wunschbox** (✨ Entdecken): Zeigt einen QR-Code. Gäste scannen ihn mit dem Handy (selbes WLAN), suchen Songs und tippen „Wünschen“, optional mit Namen. Auf dem Bildschirm erscheint ein Hinweis bei neuen Wünschen. In der Wunschbox: ＋ zur Setlist, ▶ öffnen, ✕ entfernen. Mehrfach gewünschte Songs stehen oben. Gespeichert in `data/wishes.json`.
+- **🎤 Mitsingen** (⋯ Mehr): Nur der Text, sehr groß, ohne Akkorde, mit Fokus-Ansicht und Auto-Scroll. Beenden mit ✕ unten.

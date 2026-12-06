@@ -833,6 +833,46 @@ REMOTE = {"seq": 0, "cmds": collections.deque(maxlen=60), "status": {}, "status_
 REMOTE_CMDS = {"open", "scroll", "faster", "slower", "tup", "tdown", "next", "prev", "big", "pagenext", "pageprev", "secnext", "secprev", "focus", "fire", "wake", "home", "simple", "capoup", "capodown", "easy", "setadd", "setrm", "setup", "setdown"}
 
 
+# ---------- Wunschbox für Gäste ----------
+WISH_FILE = STATE_FILE.parent / "wishes.json"
+WISH_LOCK = threading.Lock()
+
+
+def wishes_load():
+    try:
+        d = json.loads(WISH_FILE.read_text(encoding="utf-8"))
+        return [w for w in d if isinstance(w, dict) and SLUG.fullmatch(str(w.get("id", "")))][:60]
+    except (OSError, ValueError, TypeError):
+        return []
+
+
+def wish_add(sid, name):
+    if not (isinstance(sid, str) and SLUG.fullmatch(sid) and (SONGS / f"{sid}.txt").is_file()):
+        raise ValueError("Song nicht gefunden")
+    name = re.sub(r"\s+", " ", str(name or "")).strip()[:16]
+    with WISH_LOCK:
+        ws = wishes_load()
+        w = next((x for x in ws if x["id"] == sid), None)
+        if w:
+            if name and name not in w["names"]:
+                w["names"] = (w["names"] + [name])[:8]
+            w["votes"] = w.get("votes", 1) + 1
+        elif len(ws) < 50:
+            ws.append({"id": sid, "names": [name] if name else [], "votes": 1, "at": int(time.time())})
+        else:
+            raise ValueError("Die Wunschliste ist voll")
+        WISH_FILE.parent.mkdir(parents=True, exist_ok=True)
+        WISH_FILE.write_text(json.dumps(ws, ensure_ascii=False), encoding="utf-8")
+    return ws
+
+
+def wish_clear(sid=None):
+    with WISH_LOCK:
+        ws = [w for w in wishes_load() if sid and w["id"] != sid]
+        WISH_FILE.write_text(json.dumps(ws, ensure_ascii=False), encoding="utf-8")
+    return ws
+
+
 ID_CMDS = {"open", "setadd", "setrm", "setup", "setdown"}
 
 
@@ -1067,6 +1107,10 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json(update_check())
             except (urllib.error.URLError, OSError, ValueError) as e:
                 return self._json({"error": f"GitHub nicht erreichbar: {e}"}, 502)
+        if path == "/api/wishes":
+            ws = wishes_load()
+            known = {p.stem for p in SONGS.glob("*.txt")}
+            return self._json([w for w in ws if w["id"] in known])
         if path == "/api/health":
             return self._json({"issues": health_issues()})
         if path == "/api/update-status":
@@ -1151,6 +1195,12 @@ class Handler(SimpleHTTPRequestHandler):
             if self.path == "/api/ai-harmony":
                 text, usage = ai_harmony(str(d.get("title", ""))[:200], str(d.get("artist", ""))[:200], str(d.get("text", ""))[:20000])
                 return self._json({"text": text, "usage": usage})
+            if self.path == "/api/wishes":
+                wish_add(d.get("id"), d.get("name"))
+                return self._json({"ok": True}, 201)
+            if self.path == "/api/wishes-clear":
+                wish_clear(d.get("id") if isinstance(d.get("id"), str) else None)
+                return self._json({"ok": True})
             if self.path == "/api/ai-photo":
                 text, usage = ai_photo(str(d.get("image", "")), str(d.get("media", "")), str(d.get("title", ""))[:200])
                 return self._json({"text": text, "usage": usage})
